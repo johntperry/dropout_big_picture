@@ -1,6 +1,6 @@
 # Dropout Big Picture
 
-- **Author:** John Perry (Churchill College)
+- **Author:** John Perry
 - **Stack:** TypeScript · React 19 · Vite · Bun (Electron / SteamOS Game Mode ready)
 
 ## Overview
