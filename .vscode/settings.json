@@ -1,0 +1,58 @@
+{
+    // Set my default vscode preferences.
+    // Necessary vscode extensions are:
+    // Python
+    // Python Debugger
+    // BasedPyright
+    // Ruff
+    // LaTeX
+    // LaTeX Workshop
+
+    // Python vscode preferences
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+
+    "[windows]": {
+        "python.defaultInterpreterPath": "${workspaceFolder}\\.venv\\Scripts\\python.exe"
+    },
+    "[osx]": {
+        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"
+    },
+    "[linux]": {
+        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"
+    },
+
+    "python.languageServer": "None",
+    "editor.semanticHighlighting.enabled": true,
+    "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff",
+        "editor.formatOnSave": true
+    },
+    
+
+    // LaTeX vscode preferences
+    "latex-workshop.latex.recipes": [
+        {
+            "name": "latexmk 🔃",
+            "tools": [
+                "latexmk"
+            ]
+        }
+    ],
+    "latex-workshop.latex.autoBuild.run": "onSave",
+    "latex-workshop.latex.currentRecipe.name": "latexmk 🔃",
+    "files.exclude": {
+        "**/docs_latex/**/*.aux": true,
+        "**/docs_latex/**/*.log": true,
+        "**/docs_latex/**/*.fls": true,
+        "**/docs_latex/**/*.fdb_latexmk": true,
+        "**/docs_latex/**/*.synctex.gz": true,
+        "**/docs_latex/**/*.bbl": true,
+        "**/docs_latex/**/*.blg": true,
+        "**/docs_latex/**/*.out": true,
+        "**/docs_latex/**/*.toc": true,
+        "**/docs_latex/**/*.lof": true,
+        "**/docs_latex/**/*.lot": true,
+        "**/docs_latex/**/*.bcf": true,
+        "**/docs_latex/**/*.run.xml": true
+    }
+}
