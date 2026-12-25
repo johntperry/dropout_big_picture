@@ -40,13 +40,22 @@ const CAPTION_SIZE_CYCLE: CaptionSize[] = ['small', 'medium', 'large', 'xlarge']
 
 const EMPTY_SEARCH: SearchResults = { query: '', series: [], episodes: [] };
 
-const INITIAL_SESSION: AuthSession = {
-  authenticated: true,
-  mode: 'mock',
-  email: 'demo@dropout.tv',
-  displayName: 'Dropout Member',
-  subscriptionStatus: 'active',
-};
+const INITIAL_SESSION: AuthSession =
+  typeof window !== 'undefined' && window.dropoutBridge
+    ? {
+        authenticated: false,
+        mode: 'live',
+        email: null,
+        displayName: null,
+        subscriptionStatus: 'signed-out',
+      }
+    : {
+        authenticated: true,
+        mode: 'mock',
+        email: 'demo@dropout.tv',
+        displayName: 'Dropout Member',
+        subscriptionStatus: 'active',
+      };
 
 function cycleValue<T>(list: readonly T[], current: T, delta: 1 | -1): T {
   const idx = list.indexOf(current);
@@ -128,23 +137,30 @@ export function App() {
   }, []);
 
   const refreshCatalog = useCallback(async () => {
-    const [authState, featured, homeShelves, seriesList, continueList, listSlugs] =
-      await Promise.all([
-        provider.getAuthSession(),
-        provider.getFeaturedSeries(),
-        provider.getHomeShelves(),
-        provider.getAllSeries(),
-        provider.getContinueWatching(),
-        provider.getMyListSlugs(),
-      ]);
-    setSession(authState);
-    setFeaturedSeries(featured);
-    setShelves(homeShelves);
-    setAllSeries(seriesList);
-    setContinueEpisodes(continueList);
-    setMyListSlugs(listSlugs);
-    setLoading(false);
-  }, [provider]);
+    try {
+      const [authState, featured, homeShelves, seriesList, continueList, listSlugs] =
+        await Promise.all([
+          provider.getAuthSession(),
+          provider.getFeaturedSeries(),
+          provider.getHomeShelves(),
+          provider.getAllSeries(),
+          provider.getContinueWatching(),
+          provider.getMyListSlugs(),
+        ]);
+      setSession(authState);
+      setFeaturedSeries(featured);
+      setShelves(homeShelves);
+      setAllSeries(seriesList);
+      setContinueEpisodes(continueList);
+      setMyListSlugs(listSlugs);
+    } catch (error) {
+      const detail =
+        error instanceof Error ? error.message : 'Unable to load Dropout catalog.';
+      showToast(detail);
+    } finally {
+      setLoading(false);
+    }
+  }, [provider, showToast]);
 
   useEffect(() => {
     void refreshCatalog();
@@ -188,7 +204,7 @@ export function App() {
   useEffect(() => {
     if (!selectedSeries) return;
     const updated = allSeries.find((s) => s.slug === selectedSeries.slug);
-    if (updated) {
+    if (updated && (updated.seasons.length > 0 || selectedSeries.seasons.length === 0)) {
       setSelectedSeries(updated);
     }
   }, [allSeries, selectedSeries]);
@@ -216,8 +232,11 @@ export function App() {
 
   const openSeriesDetail = useCallback(
     async (slug: string) => {
+      const cached = allSeries.find((s) => s.slug === slug);
       const series =
-        allSeries.find((s) => s.slug === slug) ?? (await provider.getSeriesBySlug(slug));
+        cached && cached.seasons.length > 0
+          ? cached
+          : (await provider.getSeriesBySlug(slug)) ?? cached ?? null;
       if (!series) return;
       returnFocusRef.current = {
         section: activeSection,
@@ -323,8 +342,10 @@ export function App() {
     const firstEp = featuredSeries?.seasons[0]?.episodes[0];
     if (firstEp) {
       void startPlayback(firstEp.id);
+    } else if (featuredSeries) {
+      void openSeriesDetail(featuredSeries.slug);
     }
-  }, [featuredSeries, focusZone, handleSelectShelfItem, shelfCol, shelfRow, shelves, startPlayback]);
+  }, [featuredSeries, focusZone, handleSelectShelfItem, openSeriesDetail, shelfCol, shelfRow, shelves, startPlayback]);
 
   const handleHeroSecondary = useCallback(() => {
     if (!featuredSeries) return;
@@ -1103,7 +1124,7 @@ export function App() {
           const result = await provider.requestMagicLinkSignIn(email);
           if (result.ok) {
             await refreshCatalog();
-            showToast(`Signed in as ${email}`);
+            showToast(result.message || (email ? `Signed in as ${email}` : 'Signed in to Dropout'));
           }
           return result;
         }}

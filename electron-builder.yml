@@ -8,6 +8,10 @@ directories:
 
 asar: true
 
+electronVersion: 45.5.0+wvcus
+electronDownload:
+  mirror: https://github.com/castlabs/electron-releases/releases/download/
+
 files:
   - dist/**/*
   - dist-electron/**/*

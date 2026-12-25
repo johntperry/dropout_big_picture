@@ -35,6 +35,9 @@ export function SignInModal({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const doneButtonRef = useRef<HTMLButtonElement | null>(null);
 
+  const hasBridge =
+    typeof window !== 'undefined' && Boolean(window.dropoutBridge);
+
   const hasSteamKeyboard =
     typeof window !== 'undefined' &&
     Boolean(window.dropoutBridge?.app.openSteamKeyboard);
@@ -75,7 +78,7 @@ export function SignInModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = email.trim();
-    if (!trimmed || !trimmed.includes('@') || !trimmed.includes('.')) {
+    if (!hasBridge && (!trimmed || !trimmed.includes('@') || !trimmed.includes('.'))) {
       setErrorMessage('Please enter a valid Dropout.tv account email address.');
       return;
     }
@@ -87,15 +90,24 @@ export function SignInModal({
       if (result.ok) {
         setConfirmationMessage(
           result.message ||
-            'Check your inbox for your official Dropout.tv sign-in link.'
+            (hasBridge
+              ? 'Signed in to your official Dropout.tv account.'
+              : 'Check your inbox for your official Dropout.tv sign-in link.')
         );
       } else {
         setErrorMessage(
-          result.message || 'Unable to send sign-in link. Please try again.'
+          result.message ||
+            (hasBridge
+              ? 'Sign-in did not complete. Please try again.'
+              : 'Unable to send sign-in link. Please try again.')
         );
       }
     } catch {
-      setErrorMessage('Something went wrong while requesting your sign-in link.');
+      setErrorMessage(
+        hasBridge
+          ? 'Something went wrong while opening Dropout.tv sign-in.'
+          : 'Something went wrong while requesting your sign-in link.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -140,9 +152,11 @@ export function SignInModal({
               <CheckCircle2 size={42} />
             </div>
             <h2 id="signin-modal-title" className="signin-title">
-              Magic Link Sent
+              {hasBridge ? 'Signed In' : 'Magic Link Sent'}
             </h2>
-            <p className="signin-confirm-email">{email.trim()}</p>
+            {email.trim() ? (
+              <p className="signin-confirm-email">{email.trim()}</p>
+            ) : null}
             <p className="signin-description">{confirmationMessage}</p>
             <div className="signin-actions">
               <button
@@ -160,16 +174,17 @@ export function SignInModal({
           <div className="signin-form-wrap">
             <div className="signin-eyebrow">
               <Mail size={16} aria-hidden="true" />
-              <span>Dropout.tv Magic Link</span>
+              <span>{hasBridge ? 'Official Dropout.tv Sign-In' : 'Dropout.tv Magic Link'}</span>
             </div>
 
             <h2 id="signin-modal-title" className="signin-title">
-              Email me a sign-in link
+              {hasBridge ? 'Sign in to Dropout.tv' : 'Email me a sign-in link'}
             </h2>
 
             <p className="signin-description">
-              Enter the email connected to your Dropout subscription. We&apos;ll send a
-              one-time sign-in link—no password typing with a controller required.
+              {hasBridge
+                ? 'Opens the official Dropout.tv login window supporting magic link or password sign-in. Optionally enter your email to pre-fill it.'
+                : "Enter the email connected to your Dropout subscription. We'll send a one-time sign-in link—no password typing with a controller required."}
             </p>
 
             <div className="signin-trust-note">
@@ -225,12 +240,12 @@ export function SignInModal({
                   {isSubmitting ? (
                     <>
                       <Loader2 size={18} className="signin-spinner" aria-hidden="true" />
-                      <span>Sending Link…</span>
+                      <span>{hasBridge ? 'Waiting for Sign-In…' : 'Sending Link…'}</span>
                     </>
                   ) : (
                     <>
                       <Mail size={18} aria-hidden="true" />
-                      <span>Send Magic Sign-In Link</span>
+                      <span>{hasBridge ? 'Open Dropout.tv Sign-In' : 'Send Magic Sign-In Link'}</span>
                     </>
                   )}
                 </button>

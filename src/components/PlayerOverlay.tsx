@@ -20,6 +20,10 @@ import type {
   Episode,
   PlaybackSource,
 } from '@/types/catalog';
+import type {
+  LivePlayerState,
+  PlayerBridgeCommand,
+} from '@/adapters/bridge-types';
 import type { GlyphLabels, InputAction } from '@/types/navigation';
 
 export interface PlayerOverlayProps {
@@ -148,16 +152,27 @@ export function PlayerOverlay({
   const hasBridge =
     typeof window !== 'undefined' && Boolean(window.dropoutBridge);
 
-  const duration = Math.max(60, source.episode.durationSeconds);
+  const [liveDuration, setLiveDuration] = useState<number>(0);
+  const [liveCaptions, setLiveCaptions] = useState<string[]>([]);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const [liveBuffering, setLiveBuffering] = useState<boolean>(hasBridge);
+  const [liveReady, setLiveReady] = useState<boolean>(false);
+
+  const duration = Math.max(
+    60,
+    liveDuration > 0 ? liveDuration : source.episode.durationSeconds
+  );
 
   const captionOptions = useMemo(() => {
     const base =
-      source.captionsAvailable.length > 0
-        ? source.captionsAvailable
-        : ['English (CC)', 'English (SDH)'];
+      liveCaptions.length > 0
+        ? liveCaptions
+        : source.captionsAvailable.length > 0
+          ? source.captionsAvailable
+          : ['English (CC)', 'English (SDH)'];
     const filtered = base.filter((c) => c.toLowerCase() !== 'off');
     return ['Off', ...filtered];
-  }, [source.captionsAvailable]);
+  }, [liveCaptions, source.captionsAvailable]);
 
   const qualityOptions = useMemo(() => {
     return source.qualities.length > 0
@@ -214,6 +229,7 @@ export function PlayerOverlay({
   const skipFeedbackTimerRef = useRef<number | null>(null);
   const lastSeqRef = useRef<number>(lastAction?.seq ?? 0);
   const autoAdvanceTriggeredRef = useRef(false);
+  const liveInitializedRef = useRef(false);
 
   const scrubTrackRef = useRef<HTMLDivElement | null>(null);
   const trackWidthRef = useRef(trackWidth);
@@ -372,10 +388,17 @@ export function PlayerOverlay({
     setFocusArea('scrub');
     setFocusedControlIdx(1);
     setSkipFeedback(null);
+    setLiveDuration(0);
+    setLiveCaptions([]);
+    setLiveError(null);
+    setLiveBuffering(hasBridge);
+    setLiveReady(false);
     autoAdvanceTriggeredRef.current = false;
+    liveInitializedRef.current = false;
     setHudVisible(true);
     scheduleHudHide(true, false);
   }, [
+    hasBridge,
     source.episode.id,
     source.resumeSeconds,
     source.episode.durationSeconds,
@@ -395,7 +418,7 @@ export function PlayerOverlay({
     }
   }, [isPlaying, settingsMenuOpen, hudVisible, scheduleHudHide]);
 
-  // Cleanup timers and save final progress on unmount or episode switch
+  // Cleanup timers, notify native player closed, and save final progress on unmount or episode switch
   useEffect(() => {
     const episodeId = source.episode.id;
     return () => {
@@ -408,9 +431,94 @@ export function PlayerOverlay({
     };
   }, [source.episode.id]);
 
-  // Playback timecode ticker
   useEffect(() => {
-    if (!isPlaying) return;
+    if (!hasBridge) return;
+    return () => {
+      void window.dropoutBridge?.player.notifyClosed?.();
+    };
+  }, [hasBridge]);
+
+  // Subscribe to real Vimeo OTT player telemetry when running inside Electron
+  useEffect(() => {
+    if (!hasBridge || !window.dropoutBridge?.player.onStateChange) return;
+    const unsubscribe = window.dropoutBridge.player.onStateChange(
+      (state: LivePlayerState) => {
+        if (state.duration > 0) {
+          setLiveDuration(state.duration);
+        }
+        if (state.captionsAvailable.length > 0) {
+          setLiveCaptions(state.captionsAvailable);
+        }
+        setLiveError(state.error);
+        setLiveBuffering(state.buffering);
+
+        if (state.ready) {
+          setLiveReady(true);
+          setIsPlaying(state.isPlaying);
+          setCurrentTime(state.currentTime);
+
+          if (!liveInitializedRef.current) {
+            liveInitializedRef.current = true;
+            void window.dropoutBridge?.player.sendCommand({
+              type: 'setCaptionSize',
+              size: settings.captionSize,
+            });
+            if (source.resumeSeconds > 5 && state.currentTime < 3) {
+              void window.dropoutBridge?.player.sendCommand({
+                type: 'seekTo',
+                seconds: source.resumeSeconds,
+              });
+            }
+            if (settings.captionsDefault && state.captionsAvailable.length > 0) {
+              void window.dropoutBridge?.player.sendCommand({
+                type: 'setCaptions',
+                language: state.captionsAvailable[0],
+              });
+            }
+          }
+
+          if (
+            state.ended &&
+            source.nextEpisode &&
+            settings.autoplayNext &&
+            !upNextDismissed &&
+            !autoAdvanceTriggeredRef.current
+          ) {
+            autoAdvanceTriggeredRef.current = true;
+            onSaveProgressRef.current(
+              source.episode.id,
+              Math.floor(state.duration || duration)
+            );
+            onPlayNextRef.current(source.nextEpisode);
+          }
+        }
+      }
+    );
+    return unsubscribe;
+  }, [
+    duration,
+    hasBridge,
+    settings.autoplayNext,
+    settings.captionSize,
+    settings.captionsDefault,
+    source.episode.id,
+    source.nextEpisode,
+    source.resumeSeconds,
+    upNextDismissed,
+  ]);
+
+  // Sync live Vimeo OTT caption size whenever setting changes
+  useEffect(() => {
+    if (!hasBridge) return;
+    void window.dropoutBridge?.player.sendCommand({
+      type: 'setCaptionSize',
+      size: settings.captionSize,
+    });
+  }, [hasBridge, settings.captionSize]);
+
+  // Playback timecode ticker (mock preview only; live Electron mode streams real player time)
+  useEffect(() => {
+    if (hasBridge || !isPlaying) return;
     const intervalId = window.setInterval(() => {
       setCurrentTime((prev) => {
         const next = Math.min(duration, prev + 1);
@@ -421,7 +529,7 @@ export function PlayerOverlay({
       });
     }, 1000);
     return () => window.clearInterval(intervalId);
-  }, [isPlaying, duration]);
+  }, [hasBridge, isPlaying, duration]);
 
   // Save watch progress periodically every 10s while playing
   useEffect(() => {
@@ -455,20 +563,9 @@ export function PlayerOverlay({
     upNextDismissed,
   ]);
 
-  const sendBridgeCommand = useCallback(
-    (
-      cmd:
-        | { type: 'play' }
-        | { type: 'pause' }
-        | { type: 'seekRelative'; deltaSeconds: number }
-        | { type: 'seekTo'; seconds: number }
-        | { type: 'setCaptions'; language: string | null }
-        | { type: 'setQuality'; quality: string }
-    ) => {
-      void window.dropoutBridge?.player.sendCommand(cmd);
-    },
-    []
-  );
+  const sendBridgeCommand = useCallback((cmd: PlayerBridgeCommand) => {
+    void window.dropoutBridge?.player.sendCommand(cmd);
+  }, []);
 
   const togglePlayPause = useCallback(() => {
     setIsPlaying((prev) => {
@@ -836,11 +933,11 @@ export function PlayerOverlay({
   ]);
 
   const subtitleText = useMemo(() => {
-    if (activeCaption === 'Off') return null;
+    if (hasBridge || activeCaption === 'Off') return null;
     const idx = Math.floor(currentTime / 4) % SAMPLE_CAPTIONS.length;
     const line = SAMPLE_CAPTIONS[idx];
     return activeCaption.includes('SDH') ? `♪ ${line}` : line;
-  }, [activeCaption, currentTime]);
+  }, [hasBridge, activeCaption, currentTime]);
 
   const centerControls = useMemo<ControlId[]>(
     () => ['seekBack', 'play', 'seekForward'],
@@ -969,7 +1066,30 @@ export function PlayerOverlay({
             className="player-embed-slot"
             data-embed-url={source.embedUrl}
             aria-label="Official Dropout Vimeo OTT video surface"
-          />
+            onClick={() => {
+              if (settingsMenuOpen) {
+                closeSettingsMenu();
+              } else {
+                togglePlayPause();
+              }
+            }}
+          >
+            <webview
+              key={source.episode.id}
+              src={source.embedUrl}
+              partition="persist:dropout-official"
+              className="player-embed-webview"
+            />
+            {liveError ? (
+              <div className="player-live-status player-live-status--error" role="alert">
+                {liveError}
+              </div>
+            ) : !liveReady || liveBuffering ? (
+              <div className="player-live-status" role="status">
+                Loading stream…
+              </div>
+            ) : null}
+          </div>
         ) : (
           <div
             className={`player-preview-stage ${
