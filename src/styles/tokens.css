@@ -1,0 +1,138 @@
+/* ==========================================================================
+   Dropout Big Picture — 10-Foot Design System Tokens
+   Shared across shell, browse views, detail views, search, and player HUD.
+   ========================================================================== */
+
+:root {
+  /* Theater Canvas & Surfaces */
+  --bg-canvas: #0b0b0f;
+  --bg-surface: #13131a;
+  --bg-elevated: #1c1c26;
+  --bg-card: #181822;
+  --bg-overlay: rgba(8, 8, 12, 0.84);
+
+  /* Dropout Brand Palette */
+  --brand-yellow: #feea3b;
+  --brand-yellow-bright: #fff166;
+  --brand-yellow-dim: rgba(254, 234, 59, 0.16);
+  --brand-ink: #0d0d12;
+
+  /* Expressive Accents */
+  --accent-pink: #ff3b8d;
+  --accent-cyan: #2de2e6;
+
+  /* Typography Ink & Borders */
+  --text-primary: #f5f5f8;
+  --text-secondary: #b4b4c4;
+  --text-muted: #7a7a90;
+  --border-subtle: rgba(255, 255, 255, 0.09);
+
+  /* 10-Foot Focus System */
+  --focus-ring: #feea3b;
+  --focus-glow: 0 0 0 2.5px #feea3b, 0 14px 32px rgba(0, 0, 0, 0.72);
+
+  /* Typography Families */
+  --font-display: 'Raleway', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Radii (Squircles) */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-squircle-sm: 6px;
+  --radius-squircle-md: 10px;
+  --radius-squircle-lg: 14px;
+  --radius-pill: 10px;
+
+  /* Motion & Easing */
+  --ease-tv: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 160ms;
+  --duration-med: 280ms;
+  --duration-slow: 420ms;
+  --focus-scale: 1.06;
+
+  /* Navigation Rail & Shell Geometry (TV 1080p Baseline) */
+  --rail-collapsed: 96px;
+  --rail-expanded: 320px;
+  --shell-pad-x: 64px;
+  --shell-pad-top: 38px;
+  --hero-height: 44vh;
+  --hint-bar-clearance: 84px;
+
+  /* Card Sizing (Default / TV 1080p Baseline) */
+  --card-landscape-w: 444px;
+  --card-poster-w: 272px;
+  --card-gap: 28px;
+
+  /* Z-Index Layers */
+  --z-canvas: 1;
+  --z-card-focus: 15;
+  --z-hero-content: 20;
+  --z-rail-scrim: 40;
+  --z-rail: 50;
+  --z-hints: 60;
+  --z-drawer: 80;
+  --z-modal: 90;
+  --z-player: 100;
+
+  font-size: 21px;
+}
+
+/* Steam Deck & 7" Handheld (1280×800) */
+html[data-scale='handheld'] {
+  font-size: 15.5px;
+  --rail-collapsed: 78px;
+  --rail-expanded: 264px;
+  --shell-pad-x: 38px;
+  --shell-pad-top: 24px;
+  --hero-height: 43vh;
+  --hint-bar-clearance: 64px;
+  --card-landscape-w: 318px;
+  --card-poster-w: 198px;
+  --card-gap: 20px;
+}
+
+/* Living Room TV (1920×1080 / 4K at 3m viewing distance) */
+html[data-scale='tv'] {
+  font-size: 21px;
+  --rail-collapsed: 96px;
+  --rail-expanded: 320px;
+  --shell-pad-x: 64px;
+  --shell-pad-top: 38px;
+  --hero-height: 44vh;
+  --hint-bar-clearance: 84px;
+  --card-landscape-w: 444px;
+  --card-poster-w: 272px;
+  --card-gap: 28px;
+}
+
+/* Compact / Desktop Monitor */
+html[data-scale='compact'] {
+  font-size: 14px;
+  --rail-collapsed: 70px;
+  --rail-expanded: 236px;
+  --shell-pad-x: 32px;
+  --shell-pad-top: 22px;
+  --hero-height: 40vh;
+  --hint-bar-clearance: 56px;
+  --card-landscape-w: 268px;
+  --card-poster-w: 174px;
+  --card-gap: 16px;
+}
+
+/* Reduced Motion Accessibility */
+html[data-reduced-motion='true'] {
+  --duration-fast: 1ms;
+  --duration-med: 1ms;
+  --duration-slow: 1ms;
+  --focus-scale: 1.02;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 1ms;
+    --duration-med: 1ms;
+    --duration-slow: 1ms;
+    --focus-scale: 1.02;
+  }
+}

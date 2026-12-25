@@ -1,0 +1,35 @@
+{
+  "name": "dropout-big-picture",
+  "version": "0.1.0",
+  "private": true,
+  "description": "10-foot TV and SteamOS Big Picture frontend wrapper for Dropout.tv",
+  "main": "dist-electron/main.cjs",
+  "type": "module",
+  "trustedDependencies": [
+    "electron",
+    "electron-builder"
+  ],
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "build:electron": "bun build electron/main.ts --target=node --format=cjs --external=electron --outfile=dist-electron/main.cjs && bun build electron/preload.ts --target=node --format=cjs --external=electron --outfile=dist-electron/preload.cjs",
+    "dist:appimage": "bun --bun run build && bun run build:electron && electron-builder --linux AppImage --config electron-builder.yml",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

@@ -1,0 +1,26 @@
+appId: dev.johnperry.dropout-big-picture
+productName: Dropout Big Picture
+copyright: Copyright © 2026 John Perry
+
+directories:
+  buildResources: build
+  output: release
+
+asar: true
+
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+
+linux:
+  target:
+    - AppImage
+  category: AudioVideo
+  icon: build/icon.png
+  executableName: dropout-big-picture
+  synopsis: 10-foot TV and SteamOS Big Picture frontend for Dropout.tv
+  artifactName: Dropout-Big-Picture-${version}-${arch}.AppImage
+
+appImage:
+  license: null
