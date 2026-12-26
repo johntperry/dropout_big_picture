@@ -47,6 +47,10 @@ bun run dist:appimage   # Build Linux AppImage
 
 See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture details.
 
+## License
+
+[MIT](./LICENSE) — John Perry. Unofficial project, not affiliated with Dropout.
+
 ## AI Usage Disclosure
 
 - **Overall level:** `Significant`
@@ -58,7 +62,3 @@ See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture 
 | Tests & boilerplate | `Significant` | Bun unit test suites, Electron build configs, and GitHub Actions AppImage release workflow |
 | UI & assets | `Significant` | 10-foot Leanback CSS/HUD, preview SVG artwork generator, and sized SteamOS artwork pack |
 | Docs & prose | `Significant` | `README.md`, SteamOS integration guide, and handoff docs |
-
-## License
-
-[MIT](./LICENSE) — John Perry. Unofficial project, not affiliated with Dropout.
