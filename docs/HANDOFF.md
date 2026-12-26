@@ -1,34 +1,40 @@
 # Session Handoff — Dropout Big Picture
 
-**Last Committed Base:** `25d3330` (`master`, pushed to `origin/master`) — **uncommitted working-tree changes contain the completed & verified live Dropout.tv backend + castLabs ECS AppImage** (commit when ready).  
+**Last Committed Base:** `7d2ad4b` (`master`, pushed to `origin/master`) — **working tree holds the complete `v0.1.0` release candidate** (staged/unstaged, ready to commit and tag `v0.1.0`).  
 **Host OS / Test Machine:** Bazzite 45 (Kinoite / Fedora 45, `x86_64`, FUSE2 + FUSE3 + `mksquashfs` available)  
-**Target:** Wrap official [Dropout.tv](https://watch.dropout.tv/) (Vimeo OTT) in a lightweight, controller-first 10-foot TV / SteamOS Big Picture AppImage — **zero piracy, zero DRM bypass**.
+**Target:** Controller-first 10-foot TV & SteamOS Big Picture AppImage wrapping official [Dropout.tv](https://watch.dropout.tv/) (Vimeo OTT + castLabs ECS Widevine CDM) — **zero piracy, zero DRM bypass**.
 
 ---
 
-## 1. Current State (Live Dropout.tv Backend Complete & Verified)
+## 1. Current State (`v0.1.0` Release Candidate — Complete & Verified)
 
-### Live Backend & castLabs ECS Electron (`v45.5.0+wvcus`)
-- **castLabs ECS Runtime & Widevine CDM:**
-  - Switched `electron` to `castlabs/electron-releases#v45.5.0+wvcus` in [package.json](../package.json) and configured the castLabs `electronDownload` mirror in [electron-builder.yml](../electron-builder.yml).
-  - [electron/main.ts](../electron/main.ts) awaits `components.whenReady()` (up to 60s on first launch for one-time Widevine CDM download, ~2ms on warm launches) before opening `BrowserWindow`, and resolves `preload.cjs` and `dist/index.html` via `app.getAppPath()` (avoiding Bun's static `__dirname` inlining in ESM packages).
-  - Verified live `Widevine Content Decryption Module 4.10.3112.0` registration and `com.widevine.alpha` playback end-to-end on Bazzite once signed in.
-- **Official Session & Auth:**
-  - [electron/dropoutSession.ts](../electron/dropoutSession.ts): Configures `persist:dropout-official` partition with dynamic Chrome UA (`process.versions.chrome`), grants `mediaKeySystem` / `media` / `fullscreen` permissions for official `dropout.tv` / `vhx.tv` / `vimeo.com` HTTPS origins, sets proper official Referer headers, and bootstraps `window._current_user`, `window.VHX.config` JWT, and `#browse-component` hub rows from `https://watch.dropout.tv/browse` (auto-refreshing on `401`).
-  - [electron/dropoutAuth.ts](../electron/dropoutAuth.ts): Official child-window sign-in at `https://watch.dropout.tv/login` (supports magic link or password, auto-closes when authenticated, never stores credentials) + `signOut`.
-- **Live Catalog, Search, Watchlist & Progress:**
-  - [electron/dropoutCatalog.ts](../electron/dropoutCatalog.ts): Fetches live Browse Hub shelves (`Featured`, `New Releases`, `Trending`, `Dimension 20`, `Dropout Originals`, `Game Changer`, etc.), All Series (`90` shows), multi-season episode lists, dual-type `v2` search (both shows & episodes), official `/me/watchlist` (`GET`/`PUT`/`DELETE`), official `watching` Continue Watching merged with `userData/watch-progress.json`, and official `embed.vhx.tv` playback sources with subtitle tracks & `nextEpisode` chaining.
-- **Official Vimeo OTT Player Bridge & IPC:**
-  - [electron/dropoutPlayer.ts](../electron/dropoutPlayer.ts) + [electron/preload.ts](../electron/preload.ts) + [src/adapters/bridge-types.ts](../src/adapters/bridge-types.ts): Exposes full `window.dropoutBridge` & `window.dropoutShell`, locks `<webview>` strictly to official Dropout/Vimeo HTTPS hosts in `persist:dropout-official`, forwards playback commands (`play`, `pause`, `seekRelative`, `seekTo`, `setCaptions`, `setCaptionSize`, `setQuality`), and emits live telemetry (`currentTime`, `duration`, `isPlaying`, `buffering`, `captionsAvailable`, `ended`, `error`) to [src/components/PlayerOverlay.tsx](../src/components/PlayerOverlay.tsx).
-  - [scripts/dev-electron.ts](../scripts/dev-electron.ts): Local dev runner (`bun run dev:electron` for Vite HMR + local castLabs ECS; `bun run start:electron` for local production build).
-- **Verification Status:** `41/41` unit tests passing (`577` assertions across `tests/navigation.test.ts`, `tests/adapters.test.ts`, `tests/dropoutBackend.test.ts`), `0` TypeScript errors, live AppImage built & verified at `release/Dropout-Big-Picture-0.1.0-x86_64.AppImage` (`124 MB`), live authenticated Dropout.tv video playback confirmed working by the user.
+### Live Backend & castLabs ECS Runtime (`v45.5.0+wvcus`)
+- **Widevine CDM & Session:** [electron/main.ts](../electron/main.ts) awaits `components.whenReady()` (one-time ~15s Widevine download, ~2ms warm start). [electron/dropoutSession.ts](../electron/dropoutSession.ts) manages `persist:dropout-official`, media/EME permissions, Referer headers, and JWT/hub bootstrap.
+- **Official Auth & Catalog:** [electron/dropoutAuth.ts](../electron/dropoutAuth.ts) (`openSignInFlow` / `signOut`) and [electron/dropoutCatalog.ts](../electron/dropoutCatalog.ts) (Browse Hub shelves, all 90+ series, multi-season episodes, dual-type search, `/me/watchlist`, Continue Watching + local `watch-progress.json`, `previousEpisode` & `nextEpisode` chaining).
+- **Multi-Frame Vimeo Player Controller:** [electron/dropoutPlayer.ts](../electron/dropoutPlayer.ts) injects chrome-hiding CSS (classic `.vp-*` + modern Vimeo 4.x CSS-module/button selectors) and HUD-aware caption-lift/size CSS across **all frames** (`contents.mainFrame.framesInSubtree`), plus volume/mute/seek/caption telemetry & commands.
+
+### 10-Foot UI, Steam Deck UX & VacuumTube Controls
+- **Auth Gate & Left Rail:** Unauthenticated sessions gate behind [SignedOutGate.tsx](../src/components/SignedOutGate.tsx). **Exit Big Picture** sits directly below **Settings** inside [NavRail.tsx](../src/components/NavRail.tsx) (removed from SettingsDrawer), and pressing `Back` a second time while already on the left rail exits the app.
+- **Dynamic Auto-Scaling:** `displayScale` defaults to `'auto'` in [useNavigation.ts](../src/navigation/useNavigation.ts) (`detectDisplayScale`), live-switching between `handheld` (`1280×800`) and `tv` (`≥1600×960`) on resize/dock events while preserving manual `handheld`, `tv`, and `compact` overrides.
+- **Home & Settings Polish:** Vertical (`poster`) show cards are image-only in [MediaCard.tsx](../src/components/MediaCard.tsx) so `Featured`/`Popular Series` headers never clip on Steam Deck; horizontal cards keep title/meta without redundant genre subtitles. TV hero height (`40vh`) and poster sizing (`256px`) tuned in [tokens.css](../src/styles/tokens.css). [HomeView.tsx](../src/views/HomeView.tsx) uses `ResizeObserver` + top-safe bounds; [SettingsDrawer.tsx](../src/components/SettingsDrawer.tsx) scrolls cleanly back to `top: 0` on Row 0.
+- **Search Keyboard:** [OnScreenKeyboard.tsx](../src/components/OnScreenKeyboard.tsx) uses a 7-column YouTube Leanback ortholinear grid wrapping at `G` (`A–G`, `H–N`, `O–U`, `V–Z - '`, `1–7`, `8 9 0 , . & ?`) over 4 aligned action keys (`Space`, `Back`, `Clear`, `Search`).
+- **Player HUD & Controls:** [PlayerOverlay.tsx](../src/components/PlayerOverlay.tsx) opens with HUD visible and centered **Play/Pause** focused (holding auto-hide until live streams are ready), removes all center-screen pop-up status toasts, adds left-aligned volume slider + mute toggle, supports pointer-captured click-and-hold scrub bar dragging, and matches VacuumTube gamepad bindings:
+  - Bumpers (`L1`/`R1`, `LB`/`RB`, `[`/`]`): Previous / Next episode
+  - Triggers (`L2`/`R2`, `LT`/`RT`, `J`/`L`): Seek `±10s` (hold to pan continuously)
+  - `View (Back)` / `Start (☰)` (and `-`/`=`): Volume Down / Up during playback
+
+### Packaging, Licensing & Release Pipeline
+- **License & Metadata:** Added MIT [LICENSE](../LICENSE), `"author"`, `"license": "MIT"`, and `"desktopName": "dropout-big-picture.desktop"` in [package.json](../package.json), plus `syncDesktopName: true` in [electron-builder.yml](../electron-builder.yml) (0 `electron-builder` warnings).
+- **SteamOS Artwork & Docs:** Official high-res Dropout Hero, transparent Logo, Portrait/Wide Covers, and Icon staged in `build/steam-artwork/` and `release/steam-artwork/`. Concise Steam Deck setup instructions added to [README.md](../README.md).
+- **GitHub Releases Workflow:** [.github/workflows/release.yml](../.github/workflows/release.yml) runs `typecheck`, `bun test`, builds the AppImage, zips `build/steam-artwork/`, generates `SHA256SUMS.txt`, and publishes a GitHub Release on `v*.*.*` tag pushes or manual `workflow_dispatch`.
+- **Verification:** `0` TypeScript errors, `45/45` unit tests passing (`659` assertions), visually verified in Chromium at `1280×800` and `1920×1080`, local AppImage built at `release/Dropout-Big-Picture-0.1.0-x86_64.AppImage` (`124 MB`).
 
 ---
 
-## 2. Environment Guardrails (Important for Next Agent)
+## 2. Environment Guardrails
 
-- **Git:** Use `/usr/bin/git` directly (`/home/jtper/.local/bin/git` is a Fedora toolbox wrapper that fails inside the sandbox).
-- **Bun / Node:** Use `/var/home/jtper/.bun/bin/bun` directly and pass `--bun` for package scripts (`/home/jtper/.local/bin/{node,npm,npx,pnpm,bun}` are toolbox wrappers that hang/fail inside the sandbox):
+- **Git:** Invoke `/usr/bin/git` directly (`/home/jtper/.local/bin/git` wraps a toolbox binary that fails inside the sandbox).
+- **Bun / Node:** Invoke `/var/home/jtper/.bun/bin/bun` directly and pass `--bun` for package scripts:
   ```bash
   /var/home/jtper/.bun/bin/bun --bun run typecheck
   /var/home/jtper/.bun/bin/bun test
@@ -37,45 +43,29 @@
   /var/home/jtper/.bun/bin/bun build electron/preload.ts --target=node --format=cjs --external=electron --outfile=dist-electron/preload.cjs
   /var/home/jtper/.bun/bin/bun --bun ./node_modules/electron-builder/cli.js --linux AppImage --config electron-builder.yml
   ```
-- **Design System:** Follow [GEMINI.md](../GEMINI.md) strictly (squircles, sharp `border-radius: 0` thumbnails, clean white titles, box-free wavy yellow playing bar with value lift `#FEEA3B` → `#FFF6A8`, centered transport controls).
+- **Design System:** Follow [GEMINI.md](../GEMINI.md) strictly.
 
 ---
 
-## 3. Next Session — Player, Auth & Home Scrolling QOL Polish (Before SteamOS)
+## 3. Pre-Release Check (`v0.1.0`)
 
-Address these 6 user-requested QOL/bug items, rebuild the AppImage, and verify in live Electron:
-
-1. **Signed-Out Landing Gate (Require Login Before Accessing Catalog):**
-   - In live Electron mode (`window.dropoutBridge` present, `session.mode === 'live'`), when `!session.authenticated` (after initial auth check finishes), render a clean, 10-foot controller-friendly **Sign-In Landing Page** (Dropout Big Picture branding, brief explanation, primary `"Sign In to Dropout.tv"` button triggering `openSignInFlow()`, plus Exit/Settings option) instead of exposing the catalog/shows while signed out.
-   - Once sign-in succeeds, transition smoothly into the full authenticated Home/Browse/My List/Continue Watching experience.
-   - Keep `MockDropoutProvider` browser preview mode working unchanged (it defaults to authenticated mock session, and signing out in mock mode can also show the landing gate cleanly if desired — verify `tests/adapters.test.ts` stays green).
-
-2. **Hide Duplicate Vimeo Native Play/Pause Button in Bottom-Left:**
-   - Currently a native Vimeo play/pause button still appears in the bottom-left corner of the `<webview>` embed alongside our main HUD play/pause button.
-   - Inspect the live `embed.vhx.tv` / Vimeo `player.js` DOM inside the `<webview>` (check all child frames too—note `insertCSS` in `electron/dropoutPlayer.ts` may only target the main frame or miss newer Vimeo `4.47.0` button selectors such as `button[data-play-button]`, `.vp-controls-wrapper`, `.PlayButton_module_*`, `[class*="PlayButton"]`, `[class*="ControlBar"]`, `[class*="controls"]`, etc.!).
-   - Inject targeted CSS (or hide all non-video / non-caption sibling containers inside `#app` / `.vp-player-layout`) across the relevant frame(s) so **zero** native Vimeo chrome/buttons appear while keeping `<video>` and closed captions 100% visible.
-
-3. **Raise Live Vimeo Closed Captions Above the Bottom Scrub Bar When HUD Is Visible:**
-   - In preview mode `.player-cc-layer.is-raised` lifts captions when `hudVisible` is true, but in live mode Vimeo renders captions natively inside the `<webview>` (e.g., `.vp-captions` / `.vp-captions-wrapper` / `video::cue`), so they currently overlap the bottom scrub bar/HUD when the HUD wakes.
-   - Add a `setHudVisible` command (e.g. `{ type: 'setHudVisible'; visible: boolean }`) on `PlayerBridgeCommand` (`src/adapters/bridge-types.ts` + `electron/dropoutPlayer.ts`) sent from `PlayerOverlay.tsx` whenever `hudVisible` changes.
-   - In `electron/dropoutPlayer.ts`, dynamically adjust the live Vimeo caption container's bottom offset / `transform: translateY(...)` (inspect actual Vimeo caption DOM classes in live `<webview>` first to target the exact wrapper!) so captions smoothly rise cleanly above the bottom scrub bar & controls whenever the HUD is shown and settle back down when the HUD auto-hides.
-
-4. **Add a Volume Slider (and Mute Toggle) to the Player HUD:**
-   - Add volume/mute state + commands (`setVolume` `0..1`, `setMuted` `boolean`) to `PlayerBridgeCommand`, `LivePlayerState` (`volume`, `muted`), `electron/dropoutPlayer.ts` (reading/setting `video.volume` and `video.muted`), and `PlayerOverlay.tsx`.
-   - Integrate a clean, Leanback-styled volume control (squircle button + expandable/inline horizontal slider matching our `#FEEA3B` accent & box-free minimalism) in the player bottom controls row without disturbing the dead-center `[Skip Back | Play/Pause | Skip Forward]` alignment (e.g., compact on the left side of the 3-column controls row where `.player-controls-spacer` currently sits, or cleanly integrated with full D-pad/keyboard/mouse support: left/right or up/down adjusts volume, `select` toggles mute, persists preference).
-
-5. **Fix Homepage Vertical Scroll Cutoff at Top & Bottom Limits:**
-   - Bug: When scrolling through shelves on the Homepage (`src/views/HomeView.tsx` + `src/styles/views.css`), at the top and bottom scroll limits part of the last visible shelf/card (title/metadata/edges) is often clipped and unreadable.
-   - Inspect `HomeView`'s `computeVerticalOffset` (`translateY` / `maxScroll` calculation), `.home-view__shelves-viewport` overflow/padding, bottom clearance above `.controller-hints`, and hero-to-shelf spacing across `tv`, `handheld`, and `compact` display scales so the first and last shelves (including focus rings and full card titles/meta) always sit cleanly inside the readable viewport with generous bottom padding and zero clipping.
-
-6. **Make Integrated Search On-Screen Keyboard Ortholinear:**
-   - UX improvement: The current staggered/uneven row layout in `src/components/OnScreenKeyboard.tsx` (and `src/App.tsx` OSK navigation + `src/styles/views.css`) makes vertical D-pad/arrow navigation unpredictable and annoying.
-   - Redesign `KEYBOARD_ROWS` into a strict **ortholinear grid** (uniform column count across character rows—e.g. a clean 6- or 7-column A–Z + 0–9 TV grid like YouTube Leanback / Apple TV, or aligned 10-column QWERTY grid—with predictable column-aligned vertical movement between every row and the action row `SPACE` / `BACK` / `CLEAR` / `SEARCH`, updating CSS Grid columns and `App.tsx` OSK navigation accordingly).
+- **Important `.gitignore` note before committing:** `.gitignore` currently ignores `*.png` (under `# LaTeX-common filetypes`), which leaves `build/icon.png` and `build/steam-artwork/{dropout-icon,dropout-logo,dropout-grid-portrait}.png` untracked. Add `!build/**/*.png` to `.gitignore` (or `git add -f` those 4 PNGs) before pushing so `.github/workflows/release.yml` includes the app icon and full SteamOS artwork zip.
+- **Cut `v0.1.0`:** Commit working tree, push `master`, then `git tag v0.1.0 && git push origin v0.1.0`.
+- **Hardware smoke check on Steam Deck:** Confirm live Vimeo `<webview>` chrome hiding, HUD caption lift, trigger hold-to-pan, and `View`/`Start` volume controls in SteamOS Gaming Mode.
 
 ---
 
-## 4. Phase 4 (After QOL Polish) — SteamOS Game Mode Integration
+## 4. Potential Future Changes to Consider (`v0.2.0+`)
 
-- Verify Gamescope fullscreen flags (`--fullscreen`, `--ozone-platform-hint=auto`, VA-API decode) on Steam Deck / Steam Machine.
-- Set `desktopName` in `package.json` + `linux.syncDesktopName: true` in `electron-builder.yml` for clean Wayland/Gamescope `WM_CLASS` window association.
-- Package & add as a Non-Steam Game with recommended Steam Input template (`Gamepad with Joystick Trackpad`) and optional SteamGridDB artwork helper script (see [docs/steamos-integration.md](./steamos-integration.md)).
+1. **Flatpak Packaging & Self-Hosted Flatpak Repo (SteamOS Discover Updates):**
+   - Package the castLabs ECS Electron build with `zypak` + `flatpak-builder` in GitHub Actions and publish an OSTree Flatpak repo on GitHub Pages (or evaluate Flathub submission). Gives native Discover updates and a permanent `flatpak run` Steam shortcut without re-downloading AppImages.
+2. **In-App / AppImage Auto-Updater:**
+   - Wire `electron-updater` against GitHub Releases (using the `latest-linux.yml` and embedded AppImage blockmap already generated by `electron-builder`) for in-app update notifications/delta updates, or document Gear Lever GitHub Release tracking.
+3. **Gamescope-Safe In-Window Sign-In Flow:**
+   - SteamOS Gaming Mode's single-window Gamescope compositor can handle secondary popup `BrowserWindow`s inconsistently. If first-time login in Gaming Mode needs to work without Desktop Mode, add an optional in-window `<webview>` login modal when `GAMESCOPE_WAYLAND_DISPLAY` is detected.
+4. **Native SteamOS On-Screen Keyboard Integration:**
+   - Implement `window.dropoutBridge.app.openSteamKeyboard` (via `steam://open/keyboard` or a Steamworks helper) as an optional companion to the built-in 7-column Leanback keyboard.
+5. **Live Vimeo Stream Quality Control & Resume Polish:**
+   - Hook `setQuality` in [electron/dropoutPlayer.ts](../electron/dropoutPlayer.ts) directly into Vimeo's live player quality selector (in addition to `localStorage` preference) and consider an optional in-player playback speed toggle (`1x`, `1.25x`, `1.5x`, `2x`).
+6. **Steam Deck One-Line Installer Script & CI Workflow:**
+   - Add `scripts/install-steamos.sh` (fetches latest GitHub Release AppImage into `~/Applications/`, sets `+x`, creates `.desktop` + icon) and `.github/workflows/ci.yml` to run `typecheck` + `bun test` on every push/PR.

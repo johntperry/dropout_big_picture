@@ -39,6 +39,8 @@ env/
 *.dvi
 *.pdf
 *.png
+!build/*.png
+!build/**/*.png
 *.bbl
 *.blg
 *.fdb_latexmk
