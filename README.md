@@ -1,5 +1,7 @@
 # Dropout Big Picture
 
+![AI Usage: Significant](https://img.shields.io/badge/AI%20Usage-Significant-orange?style=flat-square)
+
 Unofficial 10-foot TV & SteamOS Big Picture frontend for [Dropout.tv](https://www.dropout.tv/). Authenticates with your official Dropout subscription and plays via Dropout's official Vimeo OTT player (castLabs Electron + Widevine DRM)—no piracy or DRM bypass.
 
 ## Steam Deck / SteamOS Setup
