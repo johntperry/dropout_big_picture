@@ -4,6 +4,7 @@ import type {
   CaptionSize,
   DisplayScale,
   GlyphStyle,
+  ResolvedDisplayScale,
 } from '@/types/catalog';
 import type { InputEventPayload } from '@/types/navigation';
 import { getInputManager } from './inputManager';
@@ -11,7 +12,7 @@ import { getInputManager } from './inputManager';
 export const SETTINGS_STORAGE_KEY = 'dbp_settings_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  displayScale: 'tv',
+  displayScale: 'auto',
   glyphStyle: 'steamdeck',
   autoplayNext: true,
   captionsDefault: true,
@@ -19,7 +20,34 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reducedMotion: false,
 };
 
-const VALID_DISPLAY_SCALES = new Set<DisplayScale>(['handheld', 'tv', 'compact']);
+const VALID_DISPLAY_SCALES = new Set<DisplayScale>([
+  'auto',
+  'handheld',
+  'tv',
+  'compact',
+]);
+
+export function detectDisplayScale(
+  width: number,
+  height: number,
+): ResolvedDisplayScale {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return 'tv';
+  }
+  // Docked 1080p/1440p/4K living-room displays & large desktop windows
+  if (width >= 1600 || height >= 960) {
+    return 'tv';
+  }
+  // Steam Deck internal display (1280x800), 720p handhelds, and smaller screens
+  return 'handheld';
+}
+
+function readViewportScale(): ResolvedDisplayScale {
+  if (typeof window === 'undefined') {
+    return 'tv';
+  }
+  return detectDisplayScale(window.innerWidth, window.innerHeight);
+}
 const VALID_GLYPH_STYLES = new Set<GlyphStyle>([
   'steamdeck',
   'xbox',
@@ -109,16 +137,46 @@ export function useInputActions(
 
 export interface UseAppSettingsResult {
   settings: AppSettings;
+  resolvedDisplayScale: ResolvedDisplayScale;
   updateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
   resetSettings: () => void;
 }
 
 export function useAppSettings(): UseAppSettingsResult {
   const [settings, setSettings] = useState<AppSettings>(() => readStoredSettings());
+  const [autoScale, setAutoScale] = useState<ResolvedDisplayScale>(() =>
+    readViewportScale(),
+  );
+
+  // Dynamically re-detect display scale whenever the window/viewport resizes (e.g. Steam Deck dock/undock)
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const syncAutoScale = () => {
+      const next = detectDisplayScale(window.innerWidth, window.innerHeight);
+      setAutoScale((prev) => (prev === next ? prev : next));
+    };
+
+    syncAutoScale();
+    window.addEventListener('resize', syncAutoScale);
+    window.addEventListener('orientationchange', syncAutoScale);
+    window.visualViewport?.addEventListener('resize', syncAutoScale);
+
+    return () => {
+      window.removeEventListener('resize', syncAutoScale);
+      window.removeEventListener('orientationchange', syncAutoScale);
+      window.visualViewport?.removeEventListener('resize', syncAutoScale);
+    };
+  }, []);
+
+  const resolvedDisplayScale: ResolvedDisplayScale =
+    settings.displayScale === 'auto' ? autoScale : settings.displayScale;
 
   useEffect(() => {
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.setAttribute('data-scale', settings.displayScale);
+      document.documentElement.setAttribute('data-scale', resolvedDisplayScale);
       document.documentElement.setAttribute(
         'data-reduced-motion',
         String(settings.reducedMotion),
@@ -132,7 +190,7 @@ export function useAppSettings(): UseAppSettingsResult {
         // Ignore storage quota or private-mode failures
       }
     }
-  }, [settings]);
+  }, [resolvedDisplayScale, settings]);
 
   const updateSetting = useCallback(
     <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
@@ -152,6 +210,7 @@ export function useAppSettings(): UseAppSettingsResult {
 
   return {
     settings,
+    resolvedDisplayScale,
     updateSetting,
     resetSettings,
   };

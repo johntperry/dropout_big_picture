@@ -2,6 +2,7 @@ import {
   Bookmark,
   Home,
   PlayCircle,
+  Power,
   Search,
   Settings,
   Tv,
@@ -17,6 +18,7 @@ export const NAV_ITEMS: Array<{ id: NavSection; label: string }> = [
   { id: 'continue', label: 'Continue Watching' },
   { id: 'mylist', label: 'My List' },
   { id: 'settings', label: 'Settings' },
+  { id: 'exit', label: 'Exit Big Picture' },
 ];
 
 export interface NavRailProps {
@@ -43,6 +45,8 @@ function renderNavIcon(id: NavSection) {
       return <Bookmark {...iconProps} />;
     case 'settings':
       return <Settings {...iconProps} />;
+    case 'exit':
+      return <Power {...iconProps} />;
   }
 }
 
@@ -90,9 +94,11 @@ export function NavRail({
         <ul className="nav-rail__list" role="menubar" aria-orientation="vertical">
           {NAV_ITEMS.map((item, idx) => {
             const isActive = activeSection === item.id;
+            const isDanger = item.id === 'exit';
             const itemFocused = isFocused && focusedIndex === idx;
             const classes = [
               'nav-rail__item',
+              isDanger ? 'nav-rail__item--danger' : '',
               isActive ? 'nav-rail__item--active' : '',
               itemFocused ? 'nav-rail__item--focused' : '',
             ]

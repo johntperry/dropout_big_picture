@@ -1,0 +1,113 @@
+name: Release Linux AppImage
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0). Defaults to v<package.json version>.'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark GitHub Release as a pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build & Release AppImage (x86_64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Resolve release tag & version
+        id: meta
+        shell: bash
+        run: |
+          PKG_VERSION=$(bun -e "console.log(require('./package.json').version)")
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="v${PKG_VERSION}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "pkg_version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck & run unit tests
+        run: |
+          bun --bun run typecheck
+          bun test
+
+      - name: Build frontend & Electron bundles
+        run: |
+          bun --bun run build
+          bun run build:electron
+
+      - name: Build Linux AppImage (castLabs ECS)
+        run: |
+          bun --bun ./node_modules/electron-builder/cli.js \
+            --linux AppImage \
+            --config electron-builder.yml \
+            -c.extraMetadata.version="${{ steps.meta.outputs.version }}"
+
+      - name: Package SteamOS artwork & checksums
+        shell: bash
+        run: |
+          if [[ -d build/steam-artwork ]]; then
+            (cd build && zip -r ../release/Dropout-Big-Picture-SteamOS-Artwork.zip steam-artwork)
+          fi
+          (
+            cd release
+            sha256sum *.AppImage Dropout-Big-Picture-SteamOS-Artwork.zip > SHA256SUMS.txt
+          )
+          ls -lh release/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Dropout Big Picture ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ inputs.prerelease || contains(steps.meta.outputs.tag, '-') }}
+          generate_release_notes: true
+          body: |
+            ## Dropout Big Picture ${{ steps.meta.outputs.tag }}
+
+            Controller-first 10-foot TV and SteamOS Big Picture frontend wrapper for official [Dropout.tv](https://watch.dropout.tv/) (Vimeo OTT + Widevine CDM via castLabs ECS).
+
+            ### Steam Deck / SteamOS Installation
+            1. Download `Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.AppImage` (and optionally `Dropout-Big-Picture-SteamOS-Artwork.zip` for Steam Library Hero/Logo/Grid artwork).
+            2. Place the AppImage in `~/Applications/` and make it executable:
+               ```bash
+               chmod +x ~/Applications/Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.AppImage
+               ```
+            3. Launch once in **Desktop Mode** to complete the one-time Widevine CDM download and sign in to your official Dropout.tv account.
+            4. In Steam (**Desktop Mode**), click **Games → Add a Non-Steam Game to My Library…**, select the AppImage, set **Launch Options** to `--fullscreen`, and leave **Compatibility** unchecked.
+            5. Switch back to **Gaming Mode**, select **Gamepad with Joystick Trackpad**, and enjoy!
+          files: |
+            release/*.AppImage
+            release/Dropout-Big-Picture-SteamOS-Artwork.zip
+            release/SHA256SUMS.txt

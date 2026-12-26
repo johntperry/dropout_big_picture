@@ -22,7 +22,7 @@ function seriesToShelfItem(series: Series): ShelfItem {
     type: 'series',
     seriesSlug: series.slug,
     title: series.title,
-    subtitle: series.categoryLabel,
+    subtitle: '',
     meta: `${seasonLabel} · ${series.yearRange}`,
     imageUrl: series.posterUrl,
     backdropUrl: series.backdropUrl,

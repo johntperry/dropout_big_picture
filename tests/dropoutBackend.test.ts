@@ -16,7 +16,11 @@ import {
   mapVhxCollectionToSeries,
   mapVhxVideoToEpisode,
 } from '../electron/dropoutCatalog';
-import { isAllowedPlayerEmbedUrl } from '../electron/dropoutPlayer';
+import {
+  buildPlayerCaptionCss,
+  buildPlayerChromeHideCss,
+  isAllowedPlayerEmbedUrl,
+} from '../electron/dropoutPlayer';
 
 function makeBrowseHtml(options: {
   authenticated?: boolean;
@@ -162,6 +166,24 @@ describe('Dropout session HTML parsers & player URL guard', () => {
     expect(isAllowedPlayerEmbedUrl('https://evil.example.com/videos/1')).toBe(false);
     expect(isAllowedPlayerEmbedUrl('file:///etc/passwd')).toBe(false);
     expect(isAllowedPlayerEmbedUrl('javascript:alert(1)')).toBe(false);
+  });
+
+  test('builds Vimeo chrome-hide and HUD-aware caption CSS across classic and modern selectors', () => {
+    const chromeCss = buildPlayerChromeHideCss();
+    expect(chromeCss).toContain('.vp-controls-wrapper');
+    expect(chromeCss).toContain('[data-play-button]');
+    expect(chromeCss).toContain('PlayButton_module');
+    expect(chromeCss).toContain('display: none !important');
+
+    const raisedCss = buildPlayerCaptionCss('large', true);
+    expect(raisedCss).toContain('calc(100% * 1.25)');
+    expect(raisedCss).toContain('clamp(140px, 18vh, 198px)');
+    expect(raisedCss).toContain('video::-webkit-media-text-track-container');
+
+    const restingCss = buildPlayerCaptionCss('medium', false);
+    expect(restingCss).toContain('calc(100% * 1)');
+    expect(restingCss).toContain('translate: 0 0px !important');
+    expect(restingCss).toContain('transform: translateY(0px) !important');
   });
 });
 

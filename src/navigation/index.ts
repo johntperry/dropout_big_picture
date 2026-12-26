@@ -30,6 +30,7 @@ export type {
 export {
   SETTINGS_STORAGE_KEY,
   DEFAULT_SETTINGS,
+  detectDisplayScale,
   useInputActions,
   useAppSettings,
   useFocusMemory,

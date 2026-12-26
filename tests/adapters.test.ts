@@ -320,16 +320,20 @@ describe('MockDropoutProvider My List, search, playback, and auth', () => {
     expect(s5e1?.captionsAvailable).toEqual(['English (CC)', 'English (SDH)']);
     expect(s5e1?.qualities).toEqual(['Auto (1080p)', '1080p', '720p', '480p']);
     expect(s5e1?.resumeSeconds).toBe(0);
+    expect(s5e1?.previousEpisode).toBeNull();
     expect(s5e1?.nextEpisode?.id).toBe('karaoke-night');
 
-    // Cross-season chaining (S5E3 -> S6E1)
+    // Cross-season chaining (S5E3 -> S6E1 and S6E1 -> S5E3 backward)
     const s5e3 = await provider.getPlaybackSource('escape-the-greenroom');
+    expect(s5e3?.previousEpisode?.id).toBe('karaoke-night');
     expect(s5e3?.nextEpisode?.id).toBe('second-place');
     expect(s5e3?.nextEpisode?.seasonNumber).toBe(6);
 
-    // Partially watched episode exposes resumeSeconds
+    // Partially watched episode exposes resumeSeconds and previousEpisode across seasons
     const s6e1 = await provider.getPlaybackSource('second-place');
     expect(s6e1?.resumeSeconds).toBe(1185);
+    expect(s6e1?.previousEpisode?.id).toBe('escape-the-greenroom');
+    expect(s6e1?.previousEpisode?.seasonNumber).toBe(5);
     expect(s6e1?.nextEpisode?.id).toBe('bingo');
 
     // Final episode of final season has null nextEpisode

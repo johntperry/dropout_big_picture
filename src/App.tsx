@@ -21,12 +21,21 @@ import type {
   Shelf,
   ShelfItem,
 } from '@/types/catalog';
-import type { FocusZoneId, InputAction, InputEventPayload } from '@/types/navigation';
+import type {
+  FocusZoneId,
+  InputAction,
+  InputEventPayload,
+  InputSource,
+} from '@/types/navigation';
 import { ControllerHints } from '@/components/ControllerHints';
 import { NAV_ITEMS, NavRail } from '@/components/NavRail';
-import { KEYBOARD_ROWS } from '@/components/OnScreenKeyboard';
+import { KEYBOARD_ROWS, mapOskVerticalCol } from '@/components/OnScreenKeyboard';
 import { PlayerOverlay } from '@/components/PlayerOverlay';
 import { SETTINGS_ROW_COUNT, SettingsDrawer } from '@/components/SettingsDrawer';
+import {
+  SIGNED_OUT_ACTION_COUNT,
+  SignedOutGate,
+} from '@/components/SignedOutGate';
 import { SignInModal } from '@/components/SignInModal';
 import { BROWSE_CATEGORIES, BrowseView } from '@/views/BrowseView';
 import { HomeView } from '@/views/HomeView';
@@ -34,7 +43,7 @@ import { MyListView } from '@/views/MyListView';
 import { SearchView } from '@/views/SearchView';
 import { SeriesDetailView } from '@/views/SeriesDetailView';
 
-const DISPLAY_SCALE_CYCLE: DisplayScale[] = ['handheld', 'tv', 'compact'];
+const DISPLAY_SCALE_CYCLE: DisplayScale[] = ['auto', 'handheld', 'tv', 'compact'];
 const GLYPH_STYLE_CYCLE: GlyphStyle[] = ['steamdeck', 'xbox', 'playstation', 'keyboard'];
 const CAPTION_SIZE_CYCLE: CaptionSize[] = ['small', 'medium', 'large', 'xlarge'];
 
@@ -65,7 +74,7 @@ function cycleValue<T>(list: readonly T[], current: T, delta: 1 | -1): T {
 
 export function App() {
   const provider = useMemo(() => createDropoutProvider(), []);
-  const { settings, updateSetting } = useAppSettings();
+  const { settings, resolvedDisplayScale, updateSetting } = useAppSettings();
   const focusMemory = useFocusMemory<{ row: number; col: number }>();
   const glyphs = useMemo(() => getGlyphLabels(settings.glyphStyle), [settings.glyphStyle]);
 
@@ -109,19 +118,25 @@ export function App() {
   // Search state
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [searchResults, setSearchResults] = useState<SearchResults>(EMPTY_SEARCH);
-  const [oskRow, setOskRow] = useState<number>(1);
+  const [oskRow, setOskRow] = useState<number>(0);
   const [oskCol, setOskCol] = useState<number>(0);
   const [searchResultIndex, setSearchResultIndex] = useState<number>(0);
 
   // Overlays & feedback
   const [activePlayback, setActivePlayback] = useState<PlaybackSource | null>(null);
-  const [playerAction, setPlayerAction] = useState<{ action: InputAction; seq: number } | null>(
-    null
-  );
+  const [playerAction, setPlayerAction] = useState<{
+    action: InputAction;
+    source: InputSource;
+    repeat: boolean;
+    seq: number;
+  } | null>(null);
   const actionSeqRef = useRef(0);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsRowIndex, setSettingsRowIndex] = useState(0);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
+  const [landingFocusIndex, setLandingFocusIndex] = useState(0);
+  const [isLandingSigningIn, setIsLandingSigningIn] = useState(false);
+  const [landingAuthError, setLandingAuthError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -138,16 +153,26 @@ export function App() {
 
   const refreshCatalog = useCallback(async () => {
     try {
-      const [authState, featured, homeShelves, seriesList, continueList, listSlugs] =
+      const authState = await provider.getAuthSession();
+      setSession(authState);
+
+      if (!authState.authenticated) {
+        setFeaturedSeries(null);
+        setShelves([]);
+        setAllSeries([]);
+        setContinueEpisodes([]);
+        setMyListSlugs([]);
+        return;
+      }
+
+      const [featured, homeShelves, seriesList, continueList, listSlugs] =
         await Promise.all([
-          provider.getAuthSession(),
           provider.getFeaturedSeries(),
           provider.getHomeShelves(),
           provider.getAllSeries(),
           provider.getContinueWatching(),
           provider.getMyListSlugs(),
         ]);
-      setSession(authState);
       setFeaturedSeries(featured);
       setShelves(homeShelves);
       setAllSeries(seriesList);
@@ -162,6 +187,71 @@ export function App() {
     }
   }, [provider, showToast]);
 
+  const isSignedOutGate = !loading && !session.authenticated;
+
+  const handleExitApp = useCallback(() => {
+    if (window.dropoutBridge?.app.quit) {
+      window.dropoutBridge.app.quit();
+    } else if (window.dropoutShell?.quit) {
+      window.dropoutShell.quit();
+    } else {
+      setIsSettingsOpen(false);
+      showToast('Exit Big Picture hooks into Electron / SteamOS Game Mode');
+    }
+  }, [showToast]);
+
+  const handleSignOut = useCallback(async () => {
+    const next = await provider.signOut();
+    setSession(next);
+    setSelectedSeries(null);
+    setActivePlayback(null);
+    setIsSettingsOpen(false);
+    setFeaturedSeries(null);
+    setShelves([]);
+    setAllSeries([]);
+    setContinueEpisodes([]);
+    setMyListSlugs([]);
+    setLandingFocusIndex(0);
+    setLandingAuthError(null);
+    showToast('Signed out of Dropout session');
+  }, [provider, showToast]);
+
+  const handleLandingSignIn = useCallback(async () => {
+    if (isLandingSigningIn) return;
+    setLandingAuthError(null);
+
+    if (typeof window !== 'undefined' && window.dropoutBridge) {
+      setIsLandingSigningIn(true);
+      try {
+        const result = await provider.requestMagicLinkSignIn('');
+        if (result.ok) {
+          setLoading(true);
+          await refreshCatalog();
+          setActiveSection('home');
+          setRailIndex(1);
+          setFocusZone('shelves');
+          setLastContentZone('shelves');
+          showToast(result.message || 'Signed in to Dropout.tv');
+        } else {
+          setLandingAuthError(
+            result.message || 'Sign-in did not complete. Please try again.'
+          );
+        }
+      } catch (error) {
+        setLandingAuthError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to open Dropout.tv sign-in window.'
+        );
+      } finally {
+        setIsLandingSigningIn(false);
+      }
+      return;
+    }
+
+    setIsSignInOpen(true);
+  }, [isLandingSigningIn, provider, refreshCatalog, showToast]);
+
   useEffect(() => {
     void refreshCatalog();
     return () => {
@@ -171,8 +261,13 @@ export function App() {
     };
   }, [refreshCatalog]);
 
-  // Live search effect
+  // Live search effect (only when authenticated)
   useEffect(() => {
+    if (!session.authenticated) {
+      setSearchResults(EMPTY_SEARCH);
+      setSearchResultIndex(0);
+      return;
+    }
     let cancelled = false;
     void provider.search(searchQuery).then((res) => {
       if (!cancelled) {
@@ -183,7 +278,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [provider, searchQuery]);
+  }, [provider, searchQuery, session.authenticated]);
 
   // Derived filtered lists
   const filteredSeries = useMemo(() => {
@@ -196,7 +291,7 @@ export function App() {
     return allSeries.filter((s) => slugSet.has(s.slug));
   }, [allSeries, myListSlugs]);
 
-  const posterColumns = settings.displayScale === 'compact' ? 5 : 4;
+  const posterColumns = resolvedDisplayScale === 'compact' ? 5 : 4;
   const browseColumns = activeSection === 'continue' ? 3 : posterColumns;
   const myListColumns = posterColumns;
 
@@ -300,6 +395,11 @@ export function App() {
         return;
       }
 
+      if (section === 'exit') {
+        handleExitApp();
+        return;
+      }
+
       setSelectedSeries(null);
       setActiveSection(section);
 
@@ -318,7 +418,7 @@ export function App() {
         enterZone('search-keyboard');
       }
     },
-    [enterZone, shelves.length]
+    [enterZone, handleExitApp, shelves.length]
   );
 
   const handleSelectShelfItem = useCallback(
@@ -390,12 +490,10 @@ export function App() {
       switch (rowIdx) {
         case 0:
           if (session.authenticated) {
-            void provider.signOut().then((next) => {
-              setSession(next);
-              showToast('Signed out of Dropout session');
-            });
+            void handleSignOut();
           } else {
-            setIsSignInOpen(true);
+            setIsSettingsOpen(false);
+            void handleLandingSignIn();
           }
           break;
         case 1:
@@ -434,19 +532,15 @@ export function App() {
             window.location.reload();
           }
           break;
-        case 8:
-          if (window.dropoutBridge?.app.quit) {
-            window.dropoutBridge.app.quit();
-          } else if (window.dropoutShell?.quit) {
-            window.dropoutShell.quit();
-          } else {
-            setIsSettingsOpen(false);
-            showToast('Exit Big Picture hooks into Electron / SteamOS Game Mode');
-          }
-          break;
       }
     },
-    [provider, session.authenticated, settings, showToast, updateSetting]
+    [
+      handleLandingSignIn,
+      handleSignOut,
+      session.authenticated,
+      settings,
+      updateSetting,
+    ]
   );
 
   // Unified 10-foot controller & keyboard action router
@@ -465,13 +559,18 @@ export function App() {
       // 2. Player Overlay receives all actions cleanly via lastAction prop
       if (activePlayback) {
         actionSeqRef.current += 1;
-        setPlayerAction({ action, seq: actionSeqRef.current });
+        setPlayerAction({
+          action,
+          source: event.source,
+          repeat: event.repeat,
+          seq: actionSeqRef.current,
+        });
         return;
       }
 
       // 3. Settings Drawer captures input when open
       if (isSettingsOpen) {
-        if (action === 'back' || action === 'menu') {
+        if (action === 'back' || (action === 'menu' && !event.repeat)) {
           setIsSettingsOpen(false);
         } else if (action === 'up') {
           setSettingsRowIndex((i) => clampIndex(i - 1, SETTINGS_ROW_COUNT));
@@ -493,8 +592,38 @@ export function App() {
         return;
       }
 
+      // 3b. Signed-Out Landing Gate captures all navigation before catalog access
+      if (isSignedOutGate) {
+        if (action === 'menu' && !event.repeat) {
+          setSettingsRowIndex(1);
+          setIsSettingsOpen(true);
+        } else if (action === 'up') {
+          setLandingFocusIndex((i) => (i === 0 ? 0 : 0));
+        } else if (action === 'down') {
+          setLandingFocusIndex((i) => (i === 0 ? 1 : i));
+        } else if (action === 'left') {
+          setLandingFocusIndex((i) => clampIndex(i - 1, SIGNED_OUT_ACTION_COUNT));
+        } else if (action === 'right') {
+          setLandingFocusIndex((i) => clampIndex(i + 1, SIGNED_OUT_ACTION_COUNT));
+        } else if (action === 'select') {
+          if (landingFocusIndex === 0) {
+            void handleLandingSignIn();
+          } else if (landingFocusIndex === 1) {
+            setSettingsRowIndex(1);
+            setIsSettingsOpen(true);
+          } else {
+            handleExitApp();
+          }
+        }
+        return;
+      }
+
       // 4. Global quick shortcuts (suppress single-letter keyboard 'm' while in Search so typing never opens settings)
-      if (action === 'menu' && !(activeSection === 'search' && event.source === 'keyboard')) {
+      if (
+        action === 'menu' &&
+        !event.repeat &&
+        !(activeSection === 'search' && event.source === 'keyboard')
+      ) {
         setSettingsRowIndex(1);
         setIsSettingsOpen(true);
         return;
@@ -513,8 +642,10 @@ export function App() {
         } else if (action === 'select') {
           const item = NAV_ITEMS[railIndex];
           if (item) handleSelectNavSection(item.id);
-        } else if (action === 'right' || action === 'back') {
+        } else if (action === 'right') {
           enterZone(lastContentZone);
+        } else if (action === 'back') {
+          handleExitApp();
         }
         return;
       }
@@ -791,11 +922,11 @@ export function App() {
           } else if (action === 'up') {
             const nextRow = clampIndex(oskRow - 1, KEYBOARD_ROWS.length);
             setOskRow(nextRow);
-            setOskCol((c) => clampIndex(c, KEYBOARD_ROWS[nextRow].length));
+            setOskCol((c) => mapOskVerticalCol(oskRow, nextRow, c));
           } else if (action === 'down') {
             const nextRow = clampIndex(oskRow + 1, KEYBOARD_ROWS.length);
             setOskRow(nextRow);
-            setOskCol((c) => clampIndex(c, KEYBOARD_ROWS[nextRow].length));
+            setOskCol((c) => mapOskVerticalCol(oskRow, nextRow, c));
           } else if (action === 'select') {
             const key = rowKeys[oskCol];
             if (key) handleOskKeyPress(key);
@@ -847,6 +978,8 @@ export function App() {
       focusZone,
       handleHeroPrimary,
       handleHeroSecondary,
+      handleExitApp,
+      handleLandingSignIn,
       handleOskKeyPress,
       handlePlaySeriesPrimary,
       handleSelectNavSection,
@@ -856,6 +989,8 @@ export function App() {
       heroButtonIndex,
       isSettingsOpen,
       isSignInOpen,
+      isSignedOutGate,
+      landingFocusIndex,
       lastContentZone,
       myListColumns,
       myListGridIndex,
@@ -888,6 +1023,20 @@ export function App() {
         { glyph: glyphs.back, label: 'Close' },
       ];
     }
+    if (isSignedOutGate) {
+      return [
+        { glyph: glyphs.dpad, label: 'Navigate' },
+        { glyph: glyphs.select, label: 'Select' },
+        { glyph: glyphs.menu, label: 'Settings' },
+      ];
+    }
+    if (focusZone === 'rail') {
+      return [
+        { glyph: glyphs.select, label: 'Select' },
+        { glyph: glyphs.dpad, label: 'Navigate' },
+        { glyph: glyphs.back, label: 'Exit' },
+      ];
+    }
     if (selectedSeries) {
       return [
         { glyph: glyphs.select, label: 'Select' },
@@ -909,28 +1058,48 @@ export function App() {
       { glyph: glyphs.search, label: 'Search' },
       { glyph: glyphs.menu, label: 'Settings' },
     ];
-  }, [activeSection, glyphs, isSettingsOpen, selectedSeries]);
+  }, [activeSection, focusZone, glyphs, isSettingsOpen, isSignedOutGate, selectedSeries]);
 
   return (
     <div className="bp-shell">
-      <NavRail
-        activeSection={selectedSeries ? 'series' : activeSection}
-        focusedIndex={railIndex}
-        isFocused={focusZone === 'rail' && !isSettingsOpen && !activePlayback}
-        session={session}
-        onSelect={handleSelectNavSection}
-        onFocusIndex={(idx) => {
-          setRailIndex(idx);
-          setFocusZone('rail');
-        }}
-      />
+      {!isSignedOutGate && (
+        <NavRail
+          activeSection={selectedSeries ? 'series' : activeSection}
+          focusedIndex={railIndex}
+          isFocused={focusZone === 'rail' && !isSettingsOpen && !activePlayback}
+          session={session}
+          onSelect={handleSelectNavSection}
+          onFocusIndex={(idx) => {
+            setRailIndex(idx);
+            setFocusZone('rail');
+          }}
+        />
+      )}
 
-      <main className="bp-main" aria-busy={loading}>
+      <main
+        className={`bp-main${isSignedOutGate ? ' bp-main--full' : ''}`}
+        aria-busy={loading}
+      >
         {loading ? (
           <div className="bp-loading" role="status">
             <div className="bp-loading-mark">DROPOUT</div>
             <p className="bp-loading-sub">Loading Big Picture...</p>
           </div>
+        ) : isSignedOutGate ? (
+          <SignedOutGate
+            focusedIndex={landingFocusIndex}
+            isSigningIn={isLandingSigningIn}
+            errorMessage={landingAuthError}
+            isLiveMode={session.mode === 'live'}
+            glyphs={glyphs}
+            onSignIn={() => void handleLandingSignIn()}
+            onOpenSettings={() => {
+              setSettingsRowIndex(1);
+              setIsSettingsOpen(true);
+            }}
+            onExit={handleExitApp}
+            onHoverIndex={setLandingFocusIndex}
+          />
         ) : selectedSeries ? (
           <SeriesDetailView
             series={selectedSeries}
@@ -1079,6 +1248,7 @@ export function App() {
           lastAction={playerAction}
           onUpdateSetting={updateSetting}
           onSaveProgress={handleSaveProgress}
+          onPlayPrevious={(prevEp) => void startPlayback(prevEp.id)}
           onPlayNext={(nextEp) => void startPlayback(nextEp.id)}
           onClose={() => setActivePlayback(null)}
         />
@@ -1088,29 +1258,20 @@ export function App() {
         isOpen={isSettingsOpen}
         focusedIndex={settingsRowIndex}
         settings={settings}
+        resolvedDisplayScale={resolvedDisplayScale}
         session={session}
         glyphs={glyphs}
         providerLabel={provider.label}
         onUpdateSetting={updateSetting}
-        onOpenSignIn={() => setIsSignInOpen(true)}
-        onSignOut={() =>
-          void provider.signOut().then((next) => {
-            setSession(next);
-            showToast('Signed out of Dropout session');
-          })
-        }
+        onOpenSignIn={() => {
+          setIsSettingsOpen(false);
+          void handleLandingSignIn();
+        }}
+        onSignOut={() => void handleSignOut()}
         onReload={() => {
           if (window.dropoutBridge?.app.reload) window.dropoutBridge.app.reload();
           else if (window.dropoutShell?.reload) window.dropoutShell.reload();
           else window.location.reload();
-        }}
-        onQuit={() => {
-          if (window.dropoutBridge?.app.quit) window.dropoutBridge.app.quit();
-          else if (window.dropoutShell?.quit) window.dropoutShell.quit();
-          else {
-            setIsSettingsOpen(false);
-            showToast('Exit Big Picture hooks into Electron / SteamOS Game Mode');
-          }
         }}
         onClose={() => setIsSettingsOpen(false)}
         onHoverIndex={setSettingsRowIndex}
@@ -1123,7 +1284,13 @@ export function App() {
         onSubmitEmail={async (email) => {
           const result = await provider.requestMagicLinkSignIn(email);
           if (result.ok) {
+            setLoading(true);
             await refreshCatalog();
+            setActiveSection('home');
+            setRailIndex(1);
+            setFocusZone('shelves');
+            setLastContentZone('shelves');
+            setIsSignInOpen(false);
             showToast(result.message || (email ? `Signed in as ${email}` : 'Signed in to Dropout'));
           }
           return result;

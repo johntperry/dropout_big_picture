@@ -12,6 +12,9 @@ import {
   SlidersHorizontal,
   Subtitles,
   Type,
+  Volume1,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type {
@@ -24,18 +27,24 @@ import type {
   LivePlayerState,
   PlayerBridgeCommand,
 } from '@/adapters/bridge-types';
-import type { GlyphLabels, InputAction } from '@/types/navigation';
+import type { GlyphLabels, InputAction, InputSource } from '@/types/navigation';
 
 export interface PlayerOverlayProps {
   source: PlaybackSource;
   settings: AppSettings;
   glyphs: GlyphLabels;
-  lastAction?: { action: InputAction; seq: number } | null;
+  lastAction?: {
+    action: InputAction;
+    source?: InputSource;
+    repeat?: boolean;
+    seq: number;
+  } | null;
   onUpdateSetting?: <K extends keyof AppSettings>(
     key: K,
     value: AppSettings[K]
   ) => void;
   onSaveProgress: (episodeId: string, seconds: number) => void;
+  onPlayPrevious?: (episode: Episode) => void;
   onPlayNext: (episode: Episode) => void;
   onClose: () => void;
 }
@@ -43,12 +52,50 @@ export interface PlayerOverlayProps {
 type HudFocusArea = 'scrub' | 'controls' | 'settings-menu' | 'upnext';
 
 type ControlId =
+  | 'volume'
   | 'seekBack'
   | 'play'
   | 'seekForward'
   | 'nextEpisode'
   | 'captions'
   | 'settings';
+
+const PLAYER_AUDIO_STORAGE_KEY = 'dbp_player_audio_v1';
+
+interface StoredAudioPrefs {
+  volume: number;
+  muted: boolean;
+}
+
+function readStoredAudioPrefs(): StoredAudioPrefs {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return { volume: 1, muted: false };
+  }
+  try {
+    const raw = window.localStorage.getItem(PLAYER_AUDIO_STORAGE_KEY);
+    if (!raw) return { volume: 1, muted: false };
+    const parsed = JSON.parse(raw) as Partial<StoredAudioPrefs>;
+    const volume =
+      typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+        ? Math.max(0, Math.min(1, parsed.volume))
+        : 1;
+    const muted = typeof parsed.muted === 'boolean' ? parsed.muted : false;
+    return { volume, muted };
+  } catch {
+    return { volume: 1, muted: false };
+  }
+}
+
+function writeStoredAudioPrefs(prefs: StoredAudioPrefs): void {
+  if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') {
+    return;
+  }
+  try {
+    window.localStorage.setItem(PLAYER_AUDIO_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 type SettingsMenuItemId =
   | 'quality'
@@ -143,6 +190,7 @@ export function PlayerOverlay({
   lastAction = null,
   onUpdateSetting,
   onSaveProgress,
+  onPlayPrevious,
   onPlayNext,
   onClose,
 }: PlayerOverlayProps) {
@@ -181,7 +229,7 @@ export function PlayerOverlay({
   }, [source.qualities]);
 
   const controlsList = useMemo<ControlId[]>(() => {
-    const list: ControlId[] = ['seekBack', 'play', 'seekForward'];
+    const list: ControlId[] = ['volume', 'seekBack', 'play', 'seekForward'];
     if (source.nextEpisode) {
       list.push('nextEpisode');
     }
@@ -197,6 +245,9 @@ export function PlayerOverlay({
     return list;
   }, [source.nextEpisode]);
 
+  const [initialAudio] = useState<StoredAudioPrefs>(() => readStoredAudioPrefs());
+  const [volume, setVolume] = useState<number>(initialAudio.volume);
+  const [muted, setMuted] = useState<boolean>(initialAudio.muted);
   const [isPlaying, setIsPlaying] = useState(true);
   const [currentTime, setCurrentTime] = useState(() =>
     Math.min(Math.max(0, source.resumeSeconds), Math.max(0, duration - 10))
@@ -206,14 +257,27 @@ export function PlayerOverlay({
   );
   const [qualityIdx, setQualityIdx] = useState(0);
   const [hudVisible, setHudVisible] = useState(true);
-  const [focusArea, setFocusArea] = useState<HudFocusArea>('scrub');
-  const [focusedControlIdx, setFocusedControlIdx] = useState(1);
+  const [focusArea, setFocusArea] = useState<HudFocusArea>('controls');
+  const [focusedControlIdx, setFocusedControlIdx] = useState(2);
   const [settingsMenuOpen, setSettingsMenuOpen] = useState(false);
   const [settingsMenuIdx, setSettingsMenuIdx] = useState(0);
   const [upNextDismissed, setUpNextDismissed] = useState(false);
-  const [toastLabel, setToastLabel] = useState<string | null>(null);
   const [skipFeedback, setSkipFeedback] = useState<SkipFeedbackState | null>(null);
+  const [isScrubDragging, setIsScrubDragging] = useState(false);
   const [trackWidth, setTrackWidth] = useState(800);
+
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  const lastNonZeroVolumeRef = useRef(initialAudio.volume > 0 ? initialAudio.volume : 0.8);
+  const hudVisibleRef = useRef(hudVisible);
+  hudVisibleRef.current = hudVisible;
+  const volumeTrackRef = useRef<HTMLDivElement | null>(null);
+  const isDraggingVolumeRef = useRef(false);
+  const isScrubDraggingRef = useRef(false);
+  const lastManualSeekAtRef = useRef(0);
+  const lastDragBridgeSeekAtRef = useRef(0);
 
   const currentTimeRef = useRef(currentTime);
   currentTimeRef.current = currentTime;
@@ -221,11 +285,13 @@ export function PlayerOverlay({
   const onSaveProgressRef = useRef(onSaveProgress);
   onSaveProgressRef.current = onSaveProgress;
 
+  const onPlayPreviousRef = useRef(onPlayPrevious);
+  onPlayPreviousRef.current = onPlayPrevious;
+
   const onPlayNextRef = useRef(onPlayNext);
   onPlayNextRef.current = onPlayNext;
 
   const hideTimerRef = useRef<number | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
   const skipFeedbackTimerRef = useRef<number | null>(null);
   const lastSeqRef = useRef<number>(lastAction?.seq ?? 0);
   const autoAdvanceTriggeredRef = useRef(false);
@@ -248,7 +314,7 @@ export function PlayerOverlay({
   const progressPercent = Math.min(100, Math.max(0, (currentTime / duration) * 100));
   const progressPercentRef = useRef(progressPercent);
   progressPercentRef.current = progressPercent;
-  const isScrubFocused = focusArea === 'scrub';
+  const isScrubFocused = focusArea === 'scrub' || isScrubDragging;
 
   const syncScrubSvg = useCallback((amp: number, phase: number) => {
     const width = Math.max(1, trackWidthRef.current);
@@ -264,23 +330,13 @@ export function PlayerOverlay({
     );
   }, []);
 
-  const showToast = useCallback((label: string) => {
-    setToastLabel(label);
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastLabel(null);
-    }, 1200);
-  }, []);
-
   const scheduleHudHide = useCallback(
-    (playingNow: boolean, menuOpenNow: boolean) => {
+    (playingNow: boolean, menuOpenNow: boolean, readyNow = true) => {
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
-      if (playingNow && !menuOpenNow) {
+      if (playingNow && !menuOpenNow && readyNow) {
         hideTimerRef.current = window.setTimeout(() => {
           setHudVisible(false);
         }, 3500);
@@ -294,10 +350,11 @@ export function PlayerOverlay({
       setHudVisible(true);
       scheduleHudHide(
         playingOverride ?? isPlaying,
-        menuOpenOverride ?? settingsMenuOpen
+        (menuOpenOverride ?? settingsMenuOpen) || isScrubDraggingRef.current,
+        !hasBridge || liveReady
       );
     },
-    [isPlaying, settingsMenuOpen, scheduleHudHide]
+    [hasBridge, isPlaying, liveReady, settingsMenuOpen, scheduleHudHide]
   );
 
   // Track scrub bar pixel width cleanly via ResizeObserver
@@ -385,8 +442,8 @@ export function PlayerOverlay({
     setUpNextDismissed(false);
     setSettingsMenuOpen(false);
     setSettingsMenuIdx(0);
-    setFocusArea('scrub');
-    setFocusedControlIdx(1);
+    setFocusArea('controls');
+    setFocusedControlIdx(2);
     setSkipFeedback(null);
     setLiveDuration(0);
     setLiveCaptions([]);
@@ -396,7 +453,7 @@ export function PlayerOverlay({
     autoAdvanceTriggeredRef.current = false;
     liveInitializedRef.current = false;
     setHudVisible(true);
-    scheduleHudHide(true, false);
+    scheduleHudHide(true, false, !hasBridge);
   }, [
     hasBridge,
     source.episode.id,
@@ -405,25 +462,24 @@ export function PlayerOverlay({
     scheduleHudHide,
   ]);
 
-  // Keep HUD visible while paused or settings popover is open; auto-hide after 3.5s while playing
+  // Keep HUD visible while paused, dragging scrubber, loading stream, or settings popover is open; auto-hide after 3.5s while playing
   useEffect(() => {
-    if (!isPlaying || settingsMenuOpen) {
+    if (!isPlaying || settingsMenuOpen || isScrubDragging || (hasBridge && !liveReady)) {
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
       }
       setHudVisible(true);
     } else if (hudVisible) {
-      scheduleHudHide(true, false);
+      scheduleHudHide(true, false, true);
     }
-  }, [isPlaying, settingsMenuOpen, hudVisible, scheduleHudHide]);
+  }, [hasBridge, isPlaying, isScrubDragging, liveReady, settingsMenuOpen, hudVisible, scheduleHudHide]);
 
   // Cleanup timers, notify native player closed, and save final progress on unmount or episode switch
   useEffect(() => {
     const episodeId = source.episode.id;
     return () => {
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
-      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (skipFeedbackTimerRef.current !== null) {
         window.clearTimeout(skipFeedbackTimerRef.current);
       }
@@ -455,13 +511,30 @@ export function PlayerOverlay({
         if (state.ready) {
           setLiveReady(true);
           setIsPlaying(state.isPlaying);
-          setCurrentTime(state.currentTime);
+          if (
+            !isScrubDraggingRef.current &&
+            Date.now() - lastManualSeekAtRef.current > 500
+          ) {
+            setCurrentTime(state.currentTime);
+          }
 
           if (!liveInitializedRef.current) {
             liveInitializedRef.current = true;
             void window.dropoutBridge?.player.sendCommand({
               type: 'setCaptionSize',
               size: settings.captionSize,
+            });
+            void window.dropoutBridge?.player.sendCommand({
+              type: 'setHudVisible',
+              visible: hudVisibleRef.current,
+            });
+            void window.dropoutBridge?.player.sendCommand({
+              type: 'setVolume',
+              volume: volumeRef.current,
+            });
+            void window.dropoutBridge?.player.sendCommand({
+              type: 'setMuted',
+              muted: mutedRef.current,
             });
             if (source.resumeSeconds > 5 && state.currentTime < 3) {
               void window.dropoutBridge?.player.sendCommand({
@@ -516,9 +589,18 @@ export function PlayerOverlay({
     });
   }, [hasBridge, settings.captionSize]);
 
+  // Raise or settle live Vimeo OTT captions whenever HUD visibility changes
+  useEffect(() => {
+    if (!hasBridge) return;
+    void window.dropoutBridge?.player.sendCommand({
+      type: 'setHudVisible',
+      visible: hudVisible,
+    });
+  }, [hasBridge, hudVisible]);
+
   // Playback timecode ticker (mock preview only; live Electron mode streams real player time)
   useEffect(() => {
-    if (hasBridge || !isPlaying) return;
+    if (hasBridge || !isPlaying || isScrubDragging) return;
     const intervalId = window.setInterval(() => {
       setCurrentTime((prev) => {
         const next = Math.min(duration, prev + 1);
@@ -567,6 +649,97 @@ export function PlayerOverlay({
     void window.dropoutBridge?.player.sendCommand(cmd);
   }, []);
 
+  const applyVolume = useCallback(
+    (nextRaw: number) => {
+      const clamped = Math.max(0, Math.min(1, nextRaw));
+      const rounded = Math.round(clamped * 100) / 100;
+      if (rounded > 0) {
+        lastNonZeroVolumeRef.current = rounded;
+      }
+      setVolume(rounded);
+      if (mutedRef.current) {
+        setMuted(false);
+        sendBridgeCommand({ type: 'setMuted', muted: false });
+      }
+      sendBridgeCommand({ type: 'setVolume', volume: rounded });
+      writeStoredAudioPrefs({ volume: rounded, muted: false });
+      wakeHud();
+    },
+    [sendBridgeCommand, wakeHud]
+  );
+
+  const stepVolume = useCallback(
+    (delta: number) => {
+      const base = mutedRef.current ? 0 : volumeRef.current;
+      const next = Math.max(0, Math.min(1, Math.round((base + delta) * 20) / 20));
+      applyVolume(next);
+    },
+    [applyVolume]
+  );
+
+  const toggleMute = useCallback(() => {
+    const currentlySilent = mutedRef.current || volumeRef.current === 0;
+    if (currentlySilent) {
+      const restored =
+        volumeRef.current > 0 ? volumeRef.current : lastNonZeroVolumeRef.current || 0.8;
+      setVolume(restored);
+      setMuted(false);
+      sendBridgeCommand({ type: 'setVolume', volume: restored });
+      sendBridgeCommand({ type: 'setMuted', muted: false });
+      writeStoredAudioPrefs({ volume: restored, muted: false });
+    } else {
+      lastNonZeroVolumeRef.current = volumeRef.current;
+      setMuted(true);
+      sendBridgeCommand({ type: 'setMuted', muted: true });
+      writeStoredAudioPrefs({ volume: volumeRef.current, muted: true });
+    }
+    wakeHud();
+  }, [sendBridgeCommand, wakeHud]);
+
+  const updateVolumeFromClientX = useCallback(
+    (clientX: number) => {
+      const track = volumeTrackRef.current;
+      if (!track) return;
+      const rect = track.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      applyVolume(ratio);
+    },
+    [applyVolume]
+  );
+
+  const handleVolumePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      isDraggingVolumeRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setFocusArea('controls');
+      setFocusedControlIdx(0);
+      updateVolumeFromClientX(e.clientX);
+    },
+    [updateVolumeFromClientX]
+  );
+
+  const handleVolumePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isDraggingVolumeRef.current) return;
+      e.stopPropagation();
+      updateVolumeFromClientX(e.clientX);
+    },
+    [updateVolumeFromClientX]
+  );
+
+  const handleVolumePointerUp = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isDraggingVolumeRef.current) return;
+      isDraggingVolumeRef.current = false;
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    },
+    []
+  );
+
   const togglePlayPause = useCallback(() => {
     setIsPlaying((prev) => {
       const next = !prev;
@@ -577,22 +750,21 @@ export function PlayerOverlay({
           Math.floor(currentTimeRef.current)
         );
       }
-      showToast(next ? 'Playing' : 'Paused');
       wakeHud(next);
       return next;
     });
-  }, [sendBridgeCommand, showToast, source.episode.id, wakeHud]);
+  }, [sendBridgeCommand, source.episode.id, wakeHud]);
 
   const seekBy = useCallback(
     (delta: number) => {
-      setCurrentTime((prev) => {
-        const next = Math.min(duration, Math.max(0, prev + delta));
-        if (next < duration - 15) {
-          setUpNextDismissed(false);
-        }
-        return next;
-      });
-      sendBridgeCommand({ type: 'seekRelative', deltaSeconds: delta });
+      const next = Math.min(duration, Math.max(0, currentTimeRef.current + delta));
+      lastManualSeekAtRef.current = Date.now();
+      currentTimeRef.current = next;
+      setCurrentTime(next);
+      if (next < duration - 15) {
+        setUpNextDismissed(false);
+      }
+      sendBridgeCommand({ type: 'seekTo', seconds: next });
 
       const side: 'left' | 'right' = delta < 0 ? 'left' : 'right';
       const amount = Math.abs(delta);
@@ -614,17 +786,97 @@ export function PlayerOverlay({
   );
 
   const seekTo = useCallback(
-    (seconds: number, feedback?: string) => {
+    (seconds: number) => {
       const clamped = Math.min(duration, Math.max(0, seconds));
+      lastManualSeekAtRef.current = Date.now();
+      currentTimeRef.current = clamped;
       setCurrentTime(clamped);
       if (clamped >= duration - 15) {
         setUpNextDismissed(false);
       }
       sendBridgeCommand({ type: 'seekTo', seconds: clamped });
-      if (feedback) showToast(feedback);
       wakeHud();
     },
-    [duration, sendBridgeCommand, showToast, wakeHud]
+    [duration, sendBridgeCommand, wakeHud]
+  );
+
+  const computeScrubSecondsFromClientX = useCallback(
+    (clientX: number): number | null => {
+      const track = scrubTrackRef.current;
+      if (!track) return null;
+      const rect = track.getBoundingClientRect();
+      if (rect.width <= 0) return null;
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      return Math.round(ratio * duration);
+    },
+    [duration]
+  );
+
+  const handleScrubPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.stopPropagation();
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      isScrubDraggingRef.current = true;
+      setIsScrubDragging(true);
+      setFocusArea('scrub');
+
+      const seconds = computeScrubSecondsFromClientX(e.clientX);
+      if (seconds !== null) {
+        lastManualSeekAtRef.current = Date.now();
+        lastDragBridgeSeekAtRef.current = Date.now();
+        currentTimeRef.current = seconds;
+        setCurrentTime(seconds);
+        if (seconds < duration - 15) {
+          setUpNextDismissed(false);
+        }
+        sendBridgeCommand({ type: 'seekTo', seconds });
+      }
+      wakeHud();
+    },
+    [computeScrubSecondsFromClientX, duration, sendBridgeCommand, wakeHud]
+  );
+
+  const handleScrubPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isScrubDraggingRef.current) return;
+      e.stopPropagation();
+
+      const seconds = computeScrubSecondsFromClientX(e.clientX);
+      if (seconds === null) return;
+
+      const now = Date.now();
+      lastManualSeekAtRef.current = now;
+      currentTimeRef.current = seconds;
+      setCurrentTime(seconds);
+      if (seconds < duration - 15) {
+        setUpNextDismissed(false);
+      }
+
+      if (now - lastDragBridgeSeekAtRef.current >= 120) {
+        lastDragBridgeSeekAtRef.current = now;
+        sendBridgeCommand({ type: 'seekTo', seconds });
+      }
+    },
+    [computeScrubSecondsFromClientX, duration, sendBridgeCommand]
+  );
+
+  const finishScrubDrag = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!isScrubDraggingRef.current) return;
+      e.stopPropagation();
+      isScrubDraggingRef.current = false;
+      setIsScrubDragging(false);
+
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+
+      const seconds =
+        computeScrubSecondsFromClientX(e.clientX) ?? Math.round(currentTimeRef.current);
+      seekTo(seconds);
+    },
+    [computeScrubSecondsFromClientX, seekTo]
   );
 
   const cycleCaptions = useCallback(() => {
@@ -635,31 +887,28 @@ export function PlayerOverlay({
         type: 'setCaptions',
         language: label === 'Off' ? null : label,
       });
-      showToast(`Captions: ${label}`);
       return next;
     });
     wakeHud();
-  }, [captionOptions, sendBridgeCommand, showToast, wakeHud]);
+  }, [captionOptions, sendBridgeCommand, wakeHud]);
 
   const cycleQuality = useCallback(() => {
     setQualityIdx((prev) => {
       const next = (prev + 1) % qualityOptions.length;
       const label = qualityOptions[next] ?? 'Auto (1080p)';
       sendBridgeCommand({ type: 'setQuality', quality: label });
-      showToast(`Quality: ${label}`);
       return next;
     });
     wakeHud();
-  }, [qualityOptions, sendBridgeCommand, showToast, wakeHud]);
+  }, [qualityOptions, sendBridgeCommand, wakeHud]);
 
   const cycleCaptionSize = useCallback(() => {
     const idx = CAPTION_SIZE_ORDER.indexOf(settings.captionSize);
     const next =
       CAPTION_SIZE_ORDER[(idx + 1) % CAPTION_SIZE_ORDER.length] ?? 'medium';
     onUpdateSetting?.('captionSize', next);
-    showToast(`Caption Size: ${CAPTION_SIZE_LABELS[next]}`);
     wakeHud();
-  }, [onUpdateSetting, settings.captionSize, showToast, wakeHud]);
+  }, [onUpdateSetting, settings.captionSize, wakeHud]);
 
   const handleExit = useCallback(() => {
     onSaveProgressRef.current(
@@ -668,6 +917,19 @@ export function PlayerOverlay({
     );
     onClose();
   }, [onClose, source.episode.id]);
+
+  const handlePlayPreviousNow = useCallback(() => {
+    if (source.previousEpisode) {
+      onSaveProgressRef.current(
+        source.episode.id,
+        Math.floor(currentTimeRef.current)
+      );
+      const handler = onPlayPreviousRef.current ?? onPlayNextRef.current;
+      handler(source.previousEpisode);
+      return;
+    }
+    seekTo(0);
+  }, [seekTo, source.episode.id, source.previousEpisode]);
 
   const handlePlayNextNow = useCallback(() => {
     if (!source.nextEpisode) return;
@@ -712,7 +974,7 @@ export function PlayerOverlay({
           setFocusArea('scrub');
           setUpNextDismissed(false);
           setIsPlaying(true);
-          seekTo(Math.max(0, duration - 12), 'Up Next Preview');
+          seekTo(Math.max(0, duration - 12));
           break;
       }
     },
@@ -722,6 +984,9 @@ export function PlayerOverlay({
   const activateControl = useCallback(
     (id: ControlId) => {
       switch (id) {
+        case 'volume':
+          toggleMute();
+          break;
         case 'seekBack':
           seekBy(-10);
           break;
@@ -753,6 +1018,7 @@ export function PlayerOverlay({
       openSettingsMenu,
       seekBy,
       settingsMenuOpen,
+      toggleMute,
       togglePlayPause,
     ]
   );
@@ -762,19 +1028,38 @@ export function PlayerOverlay({
     if (!lastAction || lastAction.seq === lastSeqRef.current) return;
     lastSeqRef.current = lastAction.seq;
 
-    const { action } = lastAction;
+    const { action, source: inputSource, repeat } = lastAction;
 
     // Global player shortcuts work even while settings popover is open
     if (action === 'playPause') {
       togglePlayPause();
       return;
     }
+    // Bumpers (L1/R1, LB/RB, [/]) skip between previous/next episodes
     if (action === 'tabPrev') {
-      seekBy(-10);
+      handlePlayPreviousNow();
       return;
     }
     if (action === 'tabNext') {
-      seekBy(10);
+      handlePlayNextNow();
+      return;
+    }
+    // Triggers (L2/R2, LT/RT, J/L) seek back/forward and continue panning when held
+    if (action === 'seekBack') {
+      seekBy(repeat ? -5 : -10);
+      return;
+    }
+    if (action === 'seekForward') {
+      seekBy(repeat ? 5 : 10);
+      return;
+    }
+    // Back/View (btn 8) & Start/Menu (btn 9 on gamepad) + -/= control volume down/up like VacuumTube
+    if (action === 'volumeDown') {
+      stepVolume(-0.05);
+      return;
+    }
+    if (action === 'volumeUp' || (action === 'menu' && inputSource === 'gamepad')) {
+      stepVolume(0.05);
       return;
     }
     if (action === 'secondary') {
@@ -787,7 +1072,7 @@ export function PlayerOverlay({
       switch (action) {
         case 'back':
         case 'menu':
-          closeSettingsMenu();
+          if (!repeat) closeSettingsMenu();
           break;
         case 'up':
           setSettingsMenuIdx((prev) => Math.max(0, prev - 1));
@@ -828,16 +1113,22 @@ export function PlayerOverlay({
         break;
 
       case 'menu':
-        openSettingsMenu();
+        if (!repeat) openSettingsMenu();
         break;
 
       case 'up':
         if (!hudVisible) {
-          setFocusArea('scrub');
+          const playIdx = controlsList.indexOf('play');
+          setFocusedControlIdx(playIdx >= 0 ? playIdx : 0);
+          setFocusArea('controls');
           wakeHud();
         } else if (focusArea === 'controls') {
-          setFocusArea('scrub');
-          wakeHud();
+          if (controlsList[focusedControlIdx] === 'volume') {
+            stepVolume(0.1);
+          } else {
+            setFocusArea('scrub');
+            wakeHud();
+          }
         } else if (focusArea === 'scrub' && showUpNextCard) {
           setFocusArea('upnext');
           wakeHud();
@@ -848,7 +1139,9 @@ export function PlayerOverlay({
 
       case 'down':
         if (!hudVisible) {
-          setFocusArea('scrub');
+          const playIdx = controlsList.indexOf('play');
+          setFocusedControlIdx(playIdx >= 0 ? playIdx : 0);
+          setFocusArea('controls');
           wakeHud();
         } else if (focusArea === 'upnext') {
           setFocusArea('scrub');
@@ -858,6 +1151,11 @@ export function PlayerOverlay({
           setFocusedControlIdx(playIdx >= 0 ? playIdx : 0);
           setFocusArea('controls');
           wakeHud();
+        } else if (
+          focusArea === 'controls' &&
+          controlsList[focusedControlIdx] === 'volume'
+        ) {
+          stepVolume(-0.1);
         } else {
           wakeHud();
         }
@@ -870,6 +1168,8 @@ export function PlayerOverlay({
         } else if (focusArea === 'upnext') {
           setFocusArea('scrub');
           wakeHud();
+        } else if (controlsList[focusedControlIdx] === 'volume') {
+          stepVolume(-0.1);
         } else {
           setFocusedControlIdx((prev) => Math.max(0, prev - 1));
           wakeHud();
@@ -926,8 +1226,10 @@ export function PlayerOverlay({
     cycleCaptions,
     handleExit,
     handlePlayNextNow,
+    handlePlayPreviousNow,
     openSettingsMenu,
     seekBy,
+    stepVolume,
     togglePlayPause,
     wakeHud,
   ]);
@@ -954,14 +1256,18 @@ export function PlayerOverlay({
 
   const getControlLabel = (id: ControlId): string => {
     switch (id) {
+      case 'volume':
+        return muted || volume === 0
+          ? 'Muted · ↑/↓'
+          : `Volume ${Math.round(volume * 100)}% · ↑/↓`;
       case 'seekBack':
-        return `Back 10s (${glyphs.tabPrev})`;
+        return `Back 10s (${glyphs.triggerPrev})`;
       case 'play':
         return isPlaying ? 'Pause' : 'Play';
       case 'seekForward':
-        return `Forward 10s (${glyphs.tabNext})`;
+        return `Forward 10s (${glyphs.triggerNext})`;
       case 'nextEpisode':
-        return 'Next Episode';
+        return `Next Episode (${glyphs.tabNext})`;
       case 'captions':
         return activeCaption === 'Off'
           ? `Captions: Off (${glyphs.secondary})`
@@ -970,6 +1276,11 @@ export function PlayerOverlay({
         return `Settings · ${activeQuality}`;
     }
   };
+
+  const effectiveVolume = muted ? 0 : volume;
+  const volumePercent = Math.round(effectiveVolume * 100);
+  const isVolumeFocused =
+    focusArea === 'controls' && controlsList[focusedControlIdx] === 'volume';
 
   const renderIconButton = (controlId: ControlId) => {
     const flatIdx = controlsList.indexOf(controlId);
@@ -1147,13 +1458,6 @@ export function PlayerOverlay({
         </div>
       ) : null}
 
-      {/* Brief Center Action Feedback Toast (Playing / Paused / Captions / Quality) */}
-      {toastLabel ? (
-        <div className="player-feedback-toast" aria-live="polite">
-          {toastLabel}
-        </div>
-      ) : null}
-
       {/* Up Next Leanback Binge Countdown Card */}
       {showUpNextCard && source.nextEpisode ? (
         <aside
@@ -1238,7 +1542,9 @@ export function PlayerOverlay({
         <footer className="player-hud-bottom">
           {/* Open, Box-Free Playing Bar with Static Flat Line + Localized 168px Decaying Wiggle Tail */}
           <div
-            className={`player-scrub-area ${isScrubFocused ? 'is-focused' : ''}`}
+            className={`player-scrub-area ${isScrubFocused ? 'is-focused' : ''} ${
+              isScrubDragging ? 'is-dragging' : ''
+            }`}
             onMouseEnter={() => {
               if (!settingsMenuOpen) {
                 setFocusArea('scrub');
@@ -1254,15 +1560,11 @@ export function PlayerOverlay({
               aria-valuemax={duration}
               aria-valuenow={Math.floor(currentTime)}
               tabIndex={0}
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const ratio = Math.min(
-                  1,
-                  Math.max(0, (e.clientX - rect.left) / rect.width)
-                );
-                setFocusArea('scrub');
-                seekTo(Math.round(ratio * duration));
-              }}
+              onPointerDown={handleScrubPointerDown}
+              onPointerMove={handleScrubPointerMove}
+              onPointerUp={finishScrubDrag}
+              onPointerCancel={finishScrubDrag}
+              onClick={(e) => e.stopPropagation()}
             >
               {/* Unplayed gray rail: begins strictly at playhead so it NEVER shows beneath played/wiggling track */}
               <div
@@ -1325,13 +1627,87 @@ export function PlayerOverlay({
             </div>
           </div>
 
-          {/* 3-Column Bottom Controls Row: Spacer | Dead-Center Transport | Right Utilities */}
+          {/* 3-Column Bottom Controls Row: Volume | Dead-Center Transport | Right Utilities */}
           <div
             className="player-controls-row"
             role="toolbar"
             aria-label="Player controls"
           >
-            <div className="player-controls-spacer" aria-hidden="true" />
+            <div
+              className={`player-controls-left player-volume-cluster ${
+                isVolumeFocused ? 'is-focused' : ''
+              } ${effectiveVolume === 0 ? 'is-muted' : ''}`}
+              onMouseEnter={() => {
+                if (!settingsMenuOpen) {
+                  setFocusArea('controls');
+                  setFocusedControlIdx(0);
+                }
+              }}
+              onWheel={(e) => {
+                e.preventDefault();
+                stepVolume(e.deltaY < 0 ? 0.05 : -0.05);
+              }}
+            >
+              <button
+                type="button"
+                className={`player-icon-btn ${isVolumeFocused ? 'is-focused' : ''}`}
+                data-focused={isVolumeFocused}
+                aria-label={
+                  effectiveVolume === 0
+                    ? 'Unmute audio'
+                    : `Mute audio (Volume ${volumePercent}%)`
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFocusArea('controls');
+                  setFocusedControlIdx(0);
+                  toggleMute();
+                }}
+              >
+                <span className="player-icon-label" aria-hidden="true">
+                  {getControlLabel('volume')}
+                </span>
+                {effectiveVolume === 0 ? (
+                  <VolumeX size={20} aria-hidden="true" />
+                ) : effectiveVolume < 0.5 ? (
+                  <Volume1 size={20} aria-hidden="true" />
+                ) : (
+                  <Volume2 size={20} aria-hidden="true" />
+                )}
+              </button>
+
+              <div className="player-volume-slider-wrap">
+                <div
+                  ref={volumeTrackRef}
+                  className="player-volume-track"
+                  role="slider"
+                  aria-label="Volume"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={volumePercent}
+                  tabIndex={0}
+                  onPointerDown={handleVolumePointerDown}
+                  onPointerMove={handleVolumePointerMove}
+                  onPointerUp={handleVolumePointerUp}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="player-volume-rail" aria-hidden="true" />
+                  <div
+                    className="player-volume-fill"
+                    style={{ width: `${volumePercent}%` }}
+                    aria-hidden="true"
+                  />
+                  <div
+                    className="player-volume-thumb"
+                    style={{ left: `${volumePercent}%` }}
+                    aria-hidden="true"
+                  />
+                </div>
+                <span className="player-volume-readout" aria-hidden="true">
+                  {effectiveVolume === 0 ? 'Muted' : `${volumePercent}%`}
+                </span>
+              </div>
+            </div>
 
             <div className="player-controls-center">
               {centerControls.map(renderIconButton)}

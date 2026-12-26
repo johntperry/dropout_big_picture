@@ -662,7 +662,7 @@ function buildSeriesShelfItem(series: Series, aspect: 'landscape' | 'poster'): S
     type: 'series',
     seriesSlug: series.slug,
     title: series.title,
-    subtitle: series.categoryLabel,
+    subtitle: '',
     meta: `${seasonLabel} · ${series.yearRange}`,
     imageUrl: aspect === 'poster' ? series.posterUrl : series.backdropUrl || series.posterUrl,
     backdropUrl: series.backdropUrl || series.posterUrl,
@@ -1417,11 +1417,22 @@ export class DropoutCatalogService {
         seasons: [],
       };
 
-    // Find next episode within the series (ordering seasons chronologically if descending)
+    // Find previous & next episodes within the series
+    let previousEpisode: Episode | null = null;
     let nextEpisode: Episode | null = null;
     for (const season of series.seasons) {
       const idx = season.episodes.findIndex((e) => e.id === episode.id);
       if (idx >= 0) {
+        if (idx > 0) {
+          previousEpisode = season.episodes[idx - 1];
+        } else {
+          const prevSeason = series.seasons.find(
+            (s) => s.number === season.number - 1
+          );
+          const prevEps = prevSeason?.episodes ?? [];
+          previousEpisode = prevEps.length > 0 ? prevEps[prevEps.length - 1] : null;
+        }
+
         if (idx + 1 < season.episodes.length) {
           nextEpisode = season.episodes[idx + 1];
         } else {
@@ -1445,6 +1456,7 @@ export class DropoutCatalogService {
         subtitles.length > 0 ? subtitles : ['English'],
       qualities: ['Auto', '1080p', '720p', '540p', '360p'],
       resumeSeconds,
+      previousEpisode,
       nextEpisode,
     };
   }

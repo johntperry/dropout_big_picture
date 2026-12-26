@@ -1,6 +1,9 @@
 {
   "name": "dropout-big-picture",
   "version": "0.1.0",
+  "author": "John Perry",
+  "license": "MIT",
+  "desktopName": "dropout-big-picture.desktop",
   "private": true,
   "description": "10-foot TV and SteamOS Big Picture frontend wrapper for Dropout.tv",
   "main": "dist-electron/main.cjs",

@@ -9,6 +9,10 @@ export type InputAction =
   | 'secondary'
   | 'tabPrev'
   | 'tabNext'
+  | 'seekBack'
+  | 'seekForward'
+  | 'volumeDown'
+  | 'volumeUp'
   | 'menu'
   | 'playPause';
 
@@ -50,6 +54,8 @@ export interface GlyphLabels {
   secondary: string;
   tabPrev: string;
   tabNext: string;
+  triggerPrev: string;
+  triggerNext: string;
   menu: string;
   dpad: string;
 }

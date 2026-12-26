@@ -266,7 +266,7 @@ export class MockDropoutProvider implements DropoutProvider {
       type: 'series',
       seriesSlug: series.slug,
       title: series.title,
-      subtitle: series.categoryLabel,
+      subtitle: '',
       meta: `${seasonLabel} · ${series.yearRange}`,
       imageUrl: aspect === 'poster' ? series.posterUrl : series.backdropUrl,
       backdropUrl: series.backdropUrl,
@@ -595,6 +595,14 @@ export class MockDropoutProvider implements DropoutProvider {
           const episode = season.episodes[epIdx];
           if (episode.id !== episodeId) continue;
 
+          const prevInSeason = season.episodes[epIdx - 1] ?? null;
+          const prevSeasonEps = series.seasons[seasonIdx - 1]?.episodes;
+          const prevSeasonLast =
+            prevSeasonEps && prevSeasonEps.length > 0
+              ? prevSeasonEps[prevSeasonEps.length - 1]
+              : null;
+          const previousEpisode = prevInSeason ?? prevSeasonLast;
+
           const nextInSeason = season.episodes[epIdx + 1] ?? null;
           const nextSeasonFirst = series.seasons[seasonIdx + 1]?.episodes[0] ?? null;
           const nextEpisode = nextInSeason ?? nextSeasonFirst;
@@ -610,6 +618,7 @@ export class MockDropoutProvider implements DropoutProvider {
             captionsAvailable: [...CAPTIONS_AVAILABLE],
             qualities: [...STREAM_QUALITIES],
             resumeSeconds,
+            previousEpisode,
             nextEpisode,
           };
         }

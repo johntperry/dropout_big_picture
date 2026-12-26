@@ -21,6 +21,11 @@
   z-index: var(--z-canvas);
 }
 
+.bp-main--full {
+  margin-left: 0;
+  width: 100vw;
+}
+
 /* ---------- Brand Mark ---------- */
 
 .brand-mark {
@@ -265,6 +270,21 @@
   background-color: var(--brand-ink);
 }
 
+.nav-rail__item--danger {
+  color: #fda4af;
+}
+
+.nav-rail__item--danger:hover {
+  color: #fecdd3;
+  background-color: rgba(255, 59, 141, 0.14);
+}
+
+.nav-rail__item--danger.nav-rail__item--focused,
+.nav-rail__item--danger.nav-rail__item--focused:hover {
+  background-color: var(--brand-yellow);
+  color: var(--brand-ink);
+}
+
 .nav-rail__footer {
   padding-top: 0.75rem;
   border-top: 1px solid var(--border-subtle);
@@ -369,11 +389,11 @@
   position: relative;
   flex-shrink: 0;
   width: 100%;
-  min-height: clamp(340px, var(--hero-height), 480px);
+  min-height: clamp(300px, var(--hero-height), 432px);
   height: auto;
   display: flex;
   align-items: flex-end;
-  padding: 2.15rem var(--shell-pad-x) 1.75rem;
+  padding: 1.85rem var(--shell-pad-x) 1.45rem;
   overflow: visible;
   z-index: var(--z-hero-content);
 }
@@ -389,7 +409,7 @@ html[data-scale='compact'] .hero-banner {
   top: 0;
   left: 0;
   right: 0;
-  height: calc(100% + 140px);
+  height: calc(100% + 120px);
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
@@ -672,7 +692,7 @@ html[data-scale='compact'] .hero-banner {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
-  padding: 0.72rem 0.86rem 0.82rem;
+  padding: 0.64rem 0.84rem 0.72rem;
 }
 
 .media-card__title {
@@ -741,7 +761,7 @@ html[data-scale='compact'] .hero-banner {
   width: 100%;
   overflow-x: hidden;
   overflow-y: visible;
-  padding: 18px var(--shell-pad-x) 28px;
+  padding: 20px var(--shell-pad-x) 30px;
 }
 
 .shelf__track {
@@ -769,15 +789,14 @@ html[data-scale='compact'] .hero-banner {
   min-height: 0;
   overflow: hidden;
   z-index: 25;
-  padding-bottom: 5.5rem;
 }
 
 .home-view__shelves-track {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  padding-top: 0.25rem;
-  padding-bottom: max(5.5rem, calc(var(--hint-bar-clearance) + 120px));
+  gap: 0.35rem;
+  padding-top: 0.45rem;
+  padding-bottom: calc(var(--hint-bar-clearance) + 56px);
   will-change: transform;
   transition: transform var(--duration-med) var(--ease-tv);
 }

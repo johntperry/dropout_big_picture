@@ -3,14 +3,21 @@ import { describe, expect, test } from 'bun:test';
 import {
   GLYPH_SETS,
   InputManager,
+  STANDARD_GAMEPAD_BUTTON_MAP,
   clampIndex,
   computeStickAction,
+  detectDisplayScale,
   detectGamepadGlyphStyle,
   getGlyphLabels,
   getInputManager,
   mapKeyToAction,
   moveGridIndex,
 } from '@/navigation';
+import {
+  KEYBOARD_ROWS,
+  OSK_COLUMNS,
+  mapOskVerticalCol,
+} from '@/components/OnScreenKeyboard';
 import type { InputEventPayload } from '@/types/navigation';
 
 describe('mapKeyToAction', () => {
@@ -40,6 +47,10 @@ describe('mapKeyToAction', () => {
     expect(mapKeyToAction('Y')).toBe('secondary');
     expect(mapKeyToAction('[')).toBe('tabPrev');
     expect(mapKeyToAction(']')).toBe('tabNext');
+    expect(mapKeyToAction('j')).toBe('seekBack');
+    expect(mapKeyToAction('L')).toBe('seekForward');
+    expect(mapKeyToAction('-')).toBe('volumeDown');
+    expect(mapKeyToAction('=')).toBe('volumeUp');
     expect(mapKeyToAction('m')).toBe('menu');
     expect(mapKeyToAction('M')).toBe('menu');
     expect(mapKeyToAction('F1')).toBe('menu');
@@ -67,6 +78,10 @@ describe('mapKeyToAction', () => {
     expect(mapKeyToAction('y', opts)).toBeNull();
     expect(mapKeyToAction('[', opts)).toBeNull();
     expect(mapKeyToAction(']', opts)).toBeNull();
+    expect(mapKeyToAction('j', opts)).toBeNull();
+    expect(mapKeyToAction('l', opts)).toBeNull();
+    expect(mapKeyToAction('-', opts)).toBeNull();
+    expect(mapKeyToAction('=', opts)).toBeNull();
     expect(mapKeyToAction('m', opts)).toBeNull();
     expect(mapKeyToAction('F1', opts)).toBeNull();
     expect(mapKeyToAction('k', opts)).toBeNull();
@@ -217,7 +232,13 @@ describe('glyphs & detectGamepadGlyphStyle', () => {
     expect(getGlyphLabels('playstation').select).toBe('✕');
     expect(getGlyphLabels('steamdeck').menu).toBe('☰');
     expect(getGlyphLabels('xbox').tabPrev).toBe('LB');
+    expect(getGlyphLabels('xbox').triggerPrev).toBe('LT');
+    expect(getGlyphLabels('steamdeck').triggerNext).toBe('R2');
     expect(getGlyphLabels('keyboard').search).toBe('/');
+    expect(STANDARD_GAMEPAD_BUTTON_MAP[6]).toBe('seekBack');
+    expect(STANDARD_GAMEPAD_BUTTON_MAP[7]).toBe('seekForward');
+    expect(STANDARD_GAMEPAD_BUTTON_MAP[8]).toBe('volumeDown');
+    expect(STANDARD_GAMEPAD_BUTTON_MAP[9]).toBe('menu');
   });
 });
 
@@ -251,5 +272,64 @@ describe('InputManager lifecycle', () => {
     const c = getInputManager();
     expect(c).not.toBe(a);
     c.destroy();
+  });
+});
+
+describe('ortholinear OnScreenKeyboard layout & navigation', () => {
+  test('uses uniform 7-column YouTube Leanback ortholinear character rows wrapping at G', () => {
+    const charRows = KEYBOARD_ROWS.slice(0, -1);
+    expect(OSK_COLUMNS).toBe(7);
+    expect(charRows.length).toBe(6);
+    expect(charRows[0]).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
+    expect(charRows[1]).toEqual(['H', 'I', 'J', 'K', 'L', 'M', 'N']);
+    expect(charRows[2]).toEqual(['O', 'P', 'Q', 'R', 'S', 'T', 'U']);
+    expect(charRows[3]).toEqual(['V', 'W', 'X', 'Y', 'Z', '-', "'"]);
+    for (const row of charRows) {
+      expect(row.length).toBe(OSK_COLUMNS);
+    }
+    const flatChars = charRows.flat();
+    expect(flatChars.length).toBe(42);
+    expect(new Set(flatChars).size).toBe(42);
+    expect(KEYBOARD_ROWS[KEYBOARD_ROWS.length - 1]).toEqual([
+      'SPACE',
+      'BACK',
+      'CLEAR',
+      'SEARCH',
+    ]);
+  });
+
+  test('preserves exact column alignment vertically across character rows and maps cleanly to actions', () => {
+    for (let col = 0; col < OSK_COLUMNS; col += 1) {
+      expect(mapOskVerticalCol(0, 1, col)).toBe(col);
+      expect(mapOskVerticalCol(4, 5, col)).toBe(col);
+      expect(mapOskVerticalCol(5, 4, col)).toBe(col);
+    }
+
+    // Aligned 7 -> 4 mapping into action row
+    expect(mapOskVerticalCol(5, 6, 0)).toBe(0);
+    expect(mapOskVerticalCol(5, 6, 1)).toBe(0);
+    expect(mapOskVerticalCol(5, 6, 2)).toBe(1);
+    expect(mapOskVerticalCol(5, 6, 3)).toBe(1);
+    expect(mapOskVerticalCol(5, 6, 4)).toBe(2);
+    expect(mapOskVerticalCol(5, 6, 5)).toBe(3);
+    expect(mapOskVerticalCol(5, 6, 6)).toBe(3);
+
+    // Symmetric 4 -> 7 mapping back from action row
+    expect(mapOskVerticalCol(6, 5, 0)).toBe(0);
+    expect(mapOskVerticalCol(6, 5, 1)).toBe(2);
+    expect(mapOskVerticalCol(6, 5, 2)).toBe(4);
+    expect(mapOskVerticalCol(6, 5, 3)).toBe(6);
+  });
+});
+
+describe('detectDisplayScale', () => {
+  test('selects handheld on Steam Deck and 720p screens and tv when docked to 1080p/4K', () => {
+    expect(detectDisplayScale(1280, 800)).toBe('handheld');
+    expect(detectDisplayScale(1280, 720)).toBe('handheld');
+    expect(detectDisplayScale(1366, 768)).toBe('handheld');
+    expect(detectDisplayScale(1600, 900)).toBe('tv');
+    expect(detectDisplayScale(1920, 1080)).toBe('tv');
+    expect(detectDisplayScale(3840, 2160)).toBe('tv');
+    expect(detectDisplayScale(0, 0)).toBe('tv');
   });
 });

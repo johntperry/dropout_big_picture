@@ -38,6 +38,9 @@ export const STANDARD_GAMEPAD_BUTTON_MAP: Readonly<Record<number, InputAction>> 
   3: 'secondary',
   4: 'tabPrev',
   5: 'tabNext',
+  6: 'seekBack',
+  7: 'seekForward',
+  8: 'volumeDown',
   9: 'menu',
   12: 'up',
   13: 'down',
@@ -45,7 +48,8 @@ export const STANDARD_GAMEPAD_BUTTON_MAP: Readonly<Record<number, InputAction>> 
   15: 'right',
 };
 
-const REPEATABLE_GAMEPAD_BUTTONS = new Set<number>([12, 13, 14, 15]);
+const REPEATABLE_GAMEPAD_BUTTONS = new Set<number>([6, 7, 8, 9, 12, 13, 14, 15]);
+const ANALOG_TRIGGER_BUTTONS = new Set<number>([6, 7]);
 
 const NON_TEXT_INPUT_TYPES = new Set<string>([
   'button',
@@ -114,6 +118,18 @@ export function mapKeyToAction(
       return 'tabPrev';
     case ']':
       return 'tabNext';
+    case 'j':
+    case 'J':
+      return 'seekBack';
+    case 'l':
+    case 'L':
+      return 'seekForward';
+    case '-':
+    case '_':
+      return 'volumeDown';
+    case '=':
+    case '+':
+      return 'volumeUp';
     case 'm':
     case 'M':
     case 'F1':
@@ -468,7 +484,8 @@ export class InputManager {
       for (const [indexStr, action] of Object.entries(STANDARD_GAMEPAD_BUTTON_MAP)) {
         const btnIndex = Number(indexStr);
         const btn = pad.buttons[btnIndex];
-        const isPressed = Boolean(btn && (btn.pressed || btn.value > 0.5));
+        const threshold = ANALOG_TRIGGER_BUTTONS.has(btnIndex) ? 0.35 : 0.5;
+        const isPressed = Boolean(btn && (btn.pressed || btn.value > threshold));
         const wasPressed = state.buttons.get(btnIndex) ?? false;
 
         if (isPressed && !wasPressed) {

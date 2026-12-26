@@ -137,14 +137,14 @@ export function HomeView({
 
   useLayoutEffect(() => {
     const computeVerticalOffset = () => {
-      if (activeZone === 'hero' || activeShelfRow <= 0) {
-        setTranslateY(0);
-        return;
-      }
-
       const viewport = viewportRef.current;
       const track = trackRef.current;
       if (!viewport || !track) {
+        return;
+      }
+
+      if (activeZone === 'hero') {
+        setTranslateY(0);
         return;
       }
 
@@ -154,14 +154,54 @@ export function HomeView({
         return;
       }
 
-      const maxScroll = Math.max(0, track.scrollHeight - viewport.clientHeight);
-      const desired = Math.max(0, rowEl.offsetTop - 6);
-      setTranslateY(Math.min(desired, maxScroll));
+      const viewportHeight = viewport.clientHeight;
+      const maxScroll = Math.max(0, track.scrollHeight - viewportHeight);
+      const topPadding = 8;
+
+      const rootStyle = window.getComputedStyle(document.documentElement);
+      const hintClearance =
+        parseFloat(rootStyle.getPropertyValue('--hint-bar-clearance')) || 64;
+      const bottomReserve = Math.min(Math.round(hintClearance * 0.72), 62);
+      const safeBottom = Math.max(200, viewportHeight - bottomReserve);
+
+      const rowTop = rowEl.offsetTop;
+      const rowHeight = rowEl.offsetHeight;
+      const rowBottom = rowTop + rowHeight;
+
+      let desired = activeShelfRow === 0 ? 0 : Math.max(0, rowTop - topPadding);
+
+      // Keep the active shelf's bottom (cards, titles, focus ring) cleanly unclipped
+      if (rowBottom - desired > safeBottom) {
+        if (rowHeight <= safeBottom) {
+          desired = Math.max(0, rowBottom - safeBottom);
+        } else {
+          desired = Math.max(0, rowTop - topPadding);
+        }
+      }
+
+      // Never scroll past the active shelf's own top heading (e.g. "Featured")
+      const maxTopForRow = Math.max(0, rowTop - topPadding);
+      if (desired > maxTopForRow) {
+        desired = maxTopForRow;
+      }
+
+      setTranslateY(Math.max(0, Math.min(desired, maxScroll)));
     };
 
     computeVerticalOffset();
     window.addEventListener('resize', computeVerticalOffset);
-    return () => window.removeEventListener('resize', computeVerticalOffset);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(computeVerticalOffset);
+      if (viewportRef.current) ro.observe(viewportRef.current);
+      if (trackRef.current) ro.observe(trackRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('resize', computeVerticalOffset);
+      ro?.disconnect();
+    };
   }, [activeZone, activeShelfRow, visibleShelves.length]);
 
   return (

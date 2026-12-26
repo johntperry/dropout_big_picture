@@ -23,6 +23,7 @@ linux:
   category: AudioVideo
   icon: build/icon.png
   executableName: dropout-big-picture
+  syncDesktopName: true
   synopsis: 10-foot TV and SteamOS Big Picture frontend for Dropout.tv
   artifactName: Dropout-Big-Picture-${version}-${arch}.AppImage
 

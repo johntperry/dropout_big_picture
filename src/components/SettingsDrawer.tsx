@@ -6,7 +6,6 @@ import {
   LogOut,
   Monitor,
   PlaySquare,
-  Power,
   RefreshCw,
   Settings,
   Sparkles,
@@ -21,15 +20,17 @@ import type {
   CaptionSize,
   DisplayScale,
   GlyphStyle,
+  ResolvedDisplayScale,
 } from '@/types/catalog';
 import type { GlyphLabels } from '@/types/navigation';
 
-export const SETTINGS_ROW_COUNT = 9;
+export const SETTINGS_ROW_COUNT = 8;
 
 export interface SettingsDrawerProps {
   isOpen: boolean;
   focusedIndex: number;
   settings: AppSettings;
+  resolvedDisplayScale: ResolvedDisplayScale;
   session: AuthSession;
   glyphs: GlyphLabels;
   providerLabel: string;
@@ -40,13 +41,17 @@ export interface SettingsDrawerProps {
   onOpenSignIn: () => void;
   onSignOut: () => void;
   onReload: () => void;
-  onQuit: () => void;
   onClose: () => void;
   onHoverIndex: (idx: number) => void;
 }
 
-const DISPLAY_SCALE_ORDER: DisplayScale[] = ['handheld', 'tv', 'compact'];
-const DISPLAY_SCALE_LABELS: Record<DisplayScale, string> = {
+const DISPLAY_SCALE_ORDER: DisplayScale[] = ['auto', 'handheld', 'tv', 'compact'];
+const RESOLVED_SCALE_SHORT: Record<ResolvedDisplayScale, string> = {
+  handheld: 'Handheld',
+  tv: 'TV',
+  compact: 'Compact',
+};
+const DISPLAY_SCALE_LABELS: Record<ResolvedDisplayScale, string> = {
   handheld: 'Handheld (Steam Deck)',
   tv: 'Living Room TV',
   compact: 'Compact',
@@ -82,6 +87,7 @@ export function SettingsDrawer({
   isOpen,
   focusedIndex,
   settings,
+  resolvedDisplayScale,
   session,
   glyphs,
   providerLabel,
@@ -89,17 +95,53 @@ export function SettingsDrawer({
   onOpenSignIn,
   onSignOut,
   onReload,
-  onQuit,
   onClose,
   onHoverIndex,
 }: SettingsDrawerProps) {
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (!isOpen) return;
+    const container = bodyRef.current;
+    if (!container) return;
+
+    if (focusedIndex <= 0) {
+      container.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (focusedIndex >= SETTINGS_ROW_COUNT - 1) {
+      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      return;
+    }
+
     const el = rowRefs.current[focusedIndex];
-    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!el) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const margin = 32;
+
+    if (elRect.top - margin < containerRect.top) {
+      const delta = elRect.top - margin - containerRect.top;
+      container.scrollTo({
+        top: Math.max(0, container.scrollTop + delta),
+        behavior: 'smooth',
+      });
+    } else if (elRect.bottom + margin > containerRect.bottom) {
+      const delta = elRect.bottom + margin - containerRect.bottom;
+      container.scrollTo({
+        top: Math.min(container.scrollHeight, container.scrollTop + delta),
+        behavior: 'smooth',
+      });
+    }
   }, [isOpen, focusedIndex]);
+
+  const displayScaleLabel =
+    settings.displayScale === 'auto'
+      ? `Auto (${RESOLVED_SCALE_SHORT[resolvedDisplayScale]})`
+      : DISPLAY_SCALE_LABELS[settings.displayScale];
 
   if (!isOpen) {
     return null;
@@ -140,7 +182,7 @@ export function SettingsDrawer({
         </header>
 
         {/* Scrollable Sections */}
-        <div className="settings-body">
+        <div className="settings-body" ref={bodyRef}>
           {/* Account Section */}
           <div className="settings-section">
             <h3 className="settings-section-label">Account</h3>
@@ -234,9 +276,7 @@ export function SettingsDrawer({
                   <span className="settings-row-desc">UI density for TV or Deck</span>
                 </span>
               </span>
-              <span className="settings-value-pill">
-                {DISPLAY_SCALE_LABELS[settings.displayScale]}
-              </span>
+              <span className="settings-value-pill">{displayScaleLabel}</span>
             </button>
 
             {/* Row 2: Controller Prompts */}
@@ -416,32 +456,6 @@ export function SettingsDrawer({
                 <span className="settings-row-text">
                   <span className="settings-row-title">Reload Frontend</span>
                   <span className="settings-row-desc">Refresh catalog &amp; session state</span>
-                </span>
-              </span>
-              <ChevronRight size={18} className="settings-row-chevron" aria-hidden="true" />
-            </button>
-
-            {/* Row 8: Exit Big Picture */}
-            <button
-              ref={(el) => {
-                rowRefs.current[8] = el;
-              }}
-              type="button"
-              className={`settings-row settings-row--danger ${
-                focusedIndex === 8 ? 'is-focused' : ''
-              }`}
-              data-focused={focusedIndex === 8}
-              onClick={() => {
-                onHoverIndex(8);
-                onQuit();
-              }}
-              onMouseEnter={() => onHoverIndex(8)}
-            >
-              <span className="settings-row-left">
-                <Power size={18} aria-hidden="true" />
-                <span className="settings-row-text">
-                  <span className="settings-row-title">Exit Big Picture</span>
-                  <span className="settings-row-desc">Return to SteamOS / desktop</span>
                 </span>
               </span>
               <ChevronRight size={18} className="settings-row-chevron" aria-hidden="true" />

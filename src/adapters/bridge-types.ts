@@ -15,6 +15,8 @@ export interface LivePlayerState {
   currentTime: number;
   duration: number;
   ended: boolean;
+  volume: number;
+  muted: boolean;
   captionsAvailable: string[];
   activeCaption: string | null;
   error: string | null;
@@ -27,7 +29,10 @@ export type PlayerBridgeCommand =
   | { type: 'seekTo'; seconds: number }
   | { type: 'setCaptions'; language: string | null }
   | { type: 'setCaptionSize'; size: CaptionSize }
-  | { type: 'setQuality'; quality: string };
+  | { type: 'setQuality'; quality: string }
+  | { type: 'setVolume'; volume: number }
+  | { type: 'setMuted'; muted: boolean }
+  | { type: 'setHudVisible'; visible: boolean };
 
 /**
  * IPC bridge contract exposed on `window.dropoutBridge` by Electron's preload script

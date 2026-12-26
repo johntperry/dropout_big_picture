@@ -67,11 +67,15 @@ export function MediaCard({
         )}
       </div>
 
-      <div className="media-card__body">
-        <span className="media-card__title">{item.title}</span>
-        {item.subtitle && <span className="media-card__subtitle">{item.subtitle}</span>}
-        {item.meta && <span className="media-card__meta">{item.meta}</span>}
-      </div>
+      {aspect !== 'poster' && (
+        <div className="media-card__body">
+          <span className="media-card__title">{item.title}</span>
+          {item.type !== 'series' && item.subtitle && (
+            <span className="media-card__subtitle">{item.subtitle}</span>
+          )}
+          {item.meta && <span className="media-card__meta">{item.meta}</span>}
+        </div>
+      )}
     </button>
   );
 }

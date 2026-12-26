@@ -56,12 +56,12 @@
   --rail-expanded: 320px;
   --shell-pad-x: 64px;
   --shell-pad-top: 38px;
-  --hero-height: 44vh;
+  --hero-height: 40vh;
   --hint-bar-clearance: 84px;
 
   /* Card Sizing (Default / TV 1080p Baseline) */
   --card-landscape-w: 444px;
-  --card-poster-w: 272px;
+  --card-poster-w: 256px;
   --card-gap: 28px;
 
   /* Z-Index Layers */
@@ -88,7 +88,7 @@ html[data-scale='handheld'] {
   --hero-height: 43vh;
   --hint-bar-clearance: 64px;
   --card-landscape-w: 318px;
-  --card-poster-w: 198px;
+  --card-poster-w: 210px;
   --card-gap: 20px;
 }
 
@@ -99,10 +99,10 @@ html[data-scale='tv'] {
   --rail-expanded: 320px;
   --shell-pad-x: 64px;
   --shell-pad-top: 38px;
-  --hero-height: 44vh;
+  --hero-height: 40vh;
   --hint-bar-clearance: 84px;
   --card-landscape-w: 444px;
-  --card-poster-w: 272px;
+  --card-poster-w: 256px;
   --card-gap: 28px;
 }
 
@@ -116,7 +116,7 @@ html[data-scale='compact'] {
   --hero-height: 40vh;
   --hint-bar-clearance: 56px;
   --card-landscape-w: 268px;
-  --card-poster-w: 174px;
+  --card-poster-w: 184px;
   --card-gap: 16px;
 }
 

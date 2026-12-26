@@ -92,6 +92,7 @@ export interface PlaybackSource {
   captionsAvailable: string[];
   qualities: string[];
   resumeSeconds: number;
+  previousEpisode?: Episode | null;
   nextEpisode: Episode | null;
 }
 
@@ -107,9 +108,12 @@ export type NavSection =
   | 'series'
   | 'continue'
   | 'mylist'
-  | 'settings';
+  | 'settings'
+  | 'exit';
 
-export type DisplayScale = 'handheld' | 'tv' | 'compact';
+export type ResolvedDisplayScale = 'handheld' | 'tv' | 'compact';
+
+export type DisplayScale = 'auto' | ResolvedDisplayScale;
 
 export type GlyphStyle = 'steamdeck' | 'xbox' | 'playstation' | 'keyboard';
 

@@ -43,7 +43,7 @@
 
 ## 3. Next Session — Player, Auth & Home Scrolling QOL Polish (Before SteamOS)
 
-Address these 5 user-requested QOL/bug items, rebuild the AppImage, and verify in live Electron:
+Address these 6 user-requested QOL/bug items, rebuild the AppImage, and verify in live Electron:
 
 1. **Signed-Out Landing Gate (Require Login Before Accessing Catalog):**
    - In live Electron mode (`window.dropoutBridge` present, `session.mode === 'live'`), when `!session.authenticated` (after initial auth check finishes), render a clean, 10-foot controller-friendly **Sign-In Landing Page** (Dropout Big Picture branding, brief explanation, primary `"Sign In to Dropout.tv"` button triggering `openSignInFlow()`, plus Exit/Settings option) instead of exposing the catalog/shows while signed out.
@@ -67,6 +67,10 @@ Address these 5 user-requested QOL/bug items, rebuild the AppImage, and verify i
 5. **Fix Homepage Vertical Scroll Cutoff at Top & Bottom Limits:**
    - Bug: When scrolling through shelves on the Homepage (`src/views/HomeView.tsx` + `src/styles/views.css`), at the top and bottom scroll limits part of the last visible shelf/card (title/metadata/edges) is often clipped and unreadable.
    - Inspect `HomeView`'s `computeVerticalOffset` (`translateY` / `maxScroll` calculation), `.home-view__shelves-viewport` overflow/padding, bottom clearance above `.controller-hints`, and hero-to-shelf spacing across `tv`, `handheld`, and `compact` display scales so the first and last shelves (including focus rings and full card titles/meta) always sit cleanly inside the readable viewport with generous bottom padding and zero clipping.
+
+6. **Make Integrated Search On-Screen Keyboard Ortholinear:**
+   - UX improvement: The current staggered/uneven row layout in `src/components/OnScreenKeyboard.tsx` (and `src/App.tsx` OSK navigation + `src/styles/views.css`) makes vertical D-pad/arrow navigation unpredictable and annoying.
+   - Redesign `KEYBOARD_ROWS` into a strict **ortholinear grid** (uniform column count across character rows—e.g. a clean 6- or 7-column A–Z + 0–9 TV grid like YouTube Leanback / Apple TV, or aligned 10-column QWERTY grid—with predictable column-aligned vertical movement between every row and the action row `SPACE` / `BACK` / `CLEAR` / `SEARCH`, updating CSS Grid columns and `App.tsx` OSK navigation accordingly).
 
 ---
 

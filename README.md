@@ -1,68 +1,50 @@
 # Dropout Big Picture
 
-- **Author:** John Perry
-- **Stack:** TypeScript · React 19 · Vite · Bun (Electron / SteamOS Game Mode ready)
+Unofficial 10-foot TV & SteamOS Big Picture frontend for [Dropout.tv](https://www.dropout.tv/). Authenticates with your official Dropout subscription and plays via Dropout's official Vimeo OTT player (castLabs Electron + Widevine DRM)—no piracy or DRM bypass.
 
-## Overview
+## Steam Deck / SteamOS Setup
 
-**Dropout Big Picture** is a lightweight, maintainable 10-foot TV and console frontend designed to wrap [Dropout](https://www.dropout.tv/) in a controller-first experience inspired by **YouTube Leanback** and **Dropout**'s bold visual identity—built to drop straight into **Electron (castLabs ECS)** and **SteamOS Game Mode** (like [VacuumTube](https://github.com/shy1132/VacuumTube) / [decktube](https://github.com/fletcherholt/decktube)).
+1. **Download** the latest `Dropout-Big-Picture-*.AppImage` (and optional `Dropout-Big-Picture-SteamOS-Artwork.zip`) from [Releases](https://github.com/johntperry/dropout_big_picture/releases) in **Desktop Mode**.
+2. **Move to `~/Applications/`** so SteamOS updates do not wipe it:
+   ```bash
+   mkdir -p ~/Applications
+   mv ~/Downloads/Dropout-Big-Picture-*.AppImage ~/Applications/
+   ```
+3. **Make executable:**
+   - **GUI:** Right-click the `.AppImage` → **Properties** → **Permissions** → check **Is executable**.
+   - **Terminal:** `chmod +x ~/Applications/Dropout-Big-Picture-*.AppImage`
+4. **First launch (Desktop Mode):** Run the AppImage once to download Widevine CDM and sign in to Dropout.tv.
+5. **Add to Steam:**
+   - **Steam → Games → Add a Non-Steam Game… → Browse…** *(All Files)* → select the AppImage in `~/Applications/`.
+   - Right-click the shortcut → **Properties** → set **Launch Options** to `--fullscreen` and leave **Compatibility** unchecked.
+   - *(Optional)* Apply the custom Hero, Logo, Cover, and Icon from `Dropout-Big-Picture-SteamOS-Artwork.zip`.
+   - Switch to **Gaming Mode** and use the **Gamepad with Joystick Trackpad** controller layout.
 
-This project does **not** pirate Dropout or bypass DRM. It strictly separates the 10-foot UI from the data/playback provider via `DropoutProvider` and `window.dropoutBridge`, so live mode authenticates against the user's own official Dropout.tv subscription and mounts Dropout's official Vimeo OTT player.
+## Controls
 
-## Quick Start
+| Action | Gamepad | Keyboard |
+| --- | --- | --- |
+| Navigate | D-Pad / Left Stick | Arrows / WASD |
+| Select / Play-Pause | `A` / `✕` | `Enter` / `Space` |
+| Back / Left Bar *(again to Exit)* / Exit Player | `B` / `○` | `Esc` / `Backspace` |
+| Search / My List & Captions | `X` / `Y` (`□` / `△`) | `/` / `Y` |
+| Switch Season / Prev & Next Episode | `L1` / `R1` (`LB` / `RB`) | `[` / `]` |
+| Seek ±10s *(hold to pan)* | `L2` / `R2` (`LT` / `RT`) | `J` / `L` |
+| Volume Down / Up *(in player)* | `View` / `☰` (`Share` / `Options`) | `-` / `=` |
+| Quick Settings *(outside player)* | `☰` / `Menu` | `M` |
 
-Install dependencies (using [Bun](https://bun.sh/)):
+## Development
 
 ```bash
 bun install
+bun run dev             # Browser preview (mock catalog)
+bun run start:electron  # Live Electron app
+bun test                # Unit tests
+bun run dist:appimage   # Build Linux AppImage
 ```
 
-Run the development preview (uses `MockDropoutProvider` when outside Electron):
+See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture details.
 
-```bash
-bun run dev
-```
+## License
 
-Typecheck, test, and build:
-
-```bash
-bun run typecheck
-bun test
-bun run build
-```
-
-## Controls (Gamepad & Keyboard)
-
-| Action | Steam Deck / Xbox | PlayStation | Keyboard |
-| --- | --- | --- | --- |
-| Navigate | D-Pad / Left Stick | D-Pad / Left Stick | Arrow Keys / WASD |
-| Select / Play-Pause | `A` | `✕` | `Enter` / `Space` |
-| Back / Exit Player | `B` | `○` | `Esc` / `Backspace` |
-| Quick Search | `X` | `□` | `/` |
-| Toggle My List / Captions | `Y` | `△` | `Y` |
-| Switch Season / Seek ±10s | `L1` / `R1` (`LB` / `RB`) | `L1` / `R1` | `[` / `]` |
-| Quick Settings Drawer | `☰` / `Menu` | `Options` | `M` |
-
-## Project Structure
-
-```text
-dropout_big_picture/
-├── src/
-│   ├── adapters/         # DropoutProvider contract, MockDropoutProvider, ElectronBridgeProvider
-│   ├── components/       # NavRail, HeroBanner, Shelf, MediaCard, PlayerOverlay, SettingsDrawer, OSK
-│   ├── data/             # Bespoke Dropout SVG artwork generator & preview catalog
-│   ├── navigation/       # Gamepad/keyboard InputManager, glyph maps, focus memory & settings hooks
-│   ├── styles/           # 10-foot design tokens (handheld/TV/compact), global, shell & view CSS
-│   ├── types/            # Shared catalog & navigation TypeScript contracts
-│   ├── views/            # HomeView, BrowseView, MyListView, SeriesDetailView, SearchView
-│   ├── App.tsx           # Top-level focus router & view orchestrator
-│   └── main.tsx          # Entry point
-├── tests/                # Bun unit tests (adapters & spatial navigation)
-├── docs/
-│   └── steamos-integration.md  # Electron (castLabs ECS) + SteamOS Game Mode integration blueprint
-└── package.json
-```
-
-## SteamOS & Electron Integration
-
-See [docs/steamos-integration.md](docs/steamos-integration.md) for wiring `window.dropoutBridge` inside castLabs Electron for Content Security (Widevine + H.264), mounting the official Vimeo OTT player inside `PlayerOverlay`, Gamescope/VA-API flags, and Non-Steam Game setup.
+[MIT](./LICENSE) — John Perry. Unofficial project, not affiliated with Dropout.
