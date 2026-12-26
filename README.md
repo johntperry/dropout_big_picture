@@ -1,6 +1,6 @@
 # Dropout Big Picture
 
-![AI Usage: Significant](https://img.shields.io/badge/AI%20Usage-Significant-orange?style=flat-square)
+[![AI Usage: Significant](https://img.shields.io/badge/AI%20Usage-Significant-orange?style=flat-square)](#ai-usage-disclosure)
 
 Unofficial 10-foot TV & SteamOS Big Picture frontend for [Dropout.tv](https://www.dropout.tv/). Authenticates with your official Dropout subscription and plays via Dropout's official Vimeo OTT player (castLabs Electron + Widevine DRM)—no piracy or DRM bypass.
 
@@ -46,6 +46,18 @@ bun run dist:appimage   # Build Linux AppImage
 ```
 
 See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture details.
+
+## AI Usage Disclosure
+
+- **Overall level:** `Significant`
+- **Notes:** AI was used heavily across code, UI, tests, packaging, and documentation while the author directed design, features, and Steam Deck/desktop verification.
+
+| Area | Level | Notes |
+| --- | --- | --- |
+| Core code | `Significant` | React/TypeScript app, gamepad/keyboard input manager, and Electron Dropout.tv/Vimeo OTT backend |
+| Tests & boilerplate | `Significant` | Bun unit test suites, Electron build configs, and GitHub Actions AppImage release workflow |
+| UI & assets | `Significant` | 10-foot Leanback CSS/HUD, preview SVG artwork generator, and sized SteamOS artwork pack |
+| Docs & prose | `Significant` | `README.md`, SteamOS integration guide, and handoff docs |
 
 ## License
 
