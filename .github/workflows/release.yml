@@ -88,14 +88,15 @@ jobs:
 
       - name: Build Flatpak repo & bundle
         shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
         run: |
           rm -rf flatpak-repo flatpak-build
-          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
-            git clone --depth 1 --branch gh-pages "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" flatpak-repo
-            rm -rf flatpak-repo/.git
-          else
-            mkdir -p flatpak-repo
-          fi
+          mkdir -p flatpak-repo
+          aws s3 sync "s3://${{ secrets.R2_BUCKET }}/" flatpak-repo/ \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
 
           flatpak-builder \
             --user \
@@ -107,10 +108,8 @@ jobs:
             packaging/flatpak/uk.johnperry.dropout-big-picture.yml
 
           mkdir -p flatpak-repo/refs/remotes flatpak-repo/refs/mirrors
-          flatpak build-update-repo --generate-static-deltas flatpak-repo
+          flatpak build-update-repo --generate-static-deltas --prune --prune-depth=3 flatpak-repo
           cp packaging/flatpak/dropout-big-picture.flatpakrepo flatpak-repo/dropout-big-picture.flatpakrepo
-          echo "flatpak.johnperry.uk" > flatpak-repo/CNAME
-          touch flatpak-repo/.nojekyll
 
           flatpak build-bundle \
             flatpak-repo \
@@ -119,29 +118,16 @@ jobs:
             stable \
             --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
-      - name: Publish Flatpak OSTree repo to gh-pages
+      - name: Publish Flatpak OSTree repo to Cloudflare R2
         shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
         run: |
-          REPO_URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          rm -rf gh-pages-deploy
-          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
-            git clone --depth 1 --branch gh-pages "${REPO_URL}" gh-pages-deploy
-            rm -rf gh-pages-deploy/* gh-pages-deploy/.nojekyll
-          else
-            mkdir -p gh-pages-deploy
-            git -C gh-pages-deploy init -b gh-pages
-            git -C gh-pages-deploy remote add origin "${REPO_URL}"
-          fi
-          cp -a flatpak-repo/. gh-pages-deploy/
-          git -C gh-pages-deploy config user.name "github-actions[bot]"
-          git -C gh-pages-deploy config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C gh-pages-deploy add -A
-          if git -C gh-pages-deploy diff --cached --quiet; then
-            echo "No changes to gh-pages."
-          else
-            git -C gh-pages-deploy commit -m "chore(flatpak): publish ${{ steps.meta.outputs.tag }}"
-            git -C gh-pages-deploy push origin gh-pages
-          fi
+          aws s3 sync flatpak-repo/ "s3://${{ secrets.R2_BUCKET }}/" \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" \
+            --delete
 
       - name: Package SteamOS artwork & checksums
         shell: bash
