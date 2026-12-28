@@ -5,6 +5,8 @@ import {
   InputManager,
   STANDARD_GAMEPAD_BUTTON_MAP,
   clampIndex,
+  computeFramedScrollTarget,
+  computeShelfTranslateX,
   computeStickAction,
   detectDisplayScale,
   detectGamepadGlyphStyle,
@@ -248,6 +250,8 @@ describe('InputManager lifecycle', () => {
     const received: InputEventPayload[] = [];
     const unsubscribe = manager.subscribe((ev) => received.push(ev));
 
+    expect(manager.isPointerHoverActive()).toBe(false);
+
     manager.emit('select', 'gamepad', false);
     manager.emit('down', 'keyboard', true);
     expect(received.length).toBe(2);
@@ -256,6 +260,7 @@ describe('InputManager lifecycle', () => {
     expect(received[0]?.repeat).toBe(false);
     expect(received[1]?.action).toBe('down');
     expect(received[1]?.repeat).toBe(true);
+    expect(manager.isPointerHoverActive()).toBe(false);
 
     unsubscribe();
     manager.emit('back', 'keyboard', false);
@@ -331,5 +336,176 @@ describe('detectDisplayScale', () => {
     expect(detectDisplayScale(1920, 1080)).toBe('tv');
     expect(detectDisplayScale(3840, 2160)).toBe('tv');
     expect(detectDisplayScale(0, 0)).toBe('tv');
+  });
+});
+
+describe('computeFramedScrollTarget', () => {
+  test('returns 0 when content fits inside the viewport', () => {
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 0,
+        viewportSize: 800,
+        contentSize: 640,
+        itemStart: 200,
+        itemEnd: 400,
+        startMargin: 36,
+        endMargin: 96,
+      }),
+    ).toBe(0);
+  });
+
+  test('snaps cleanly to 0 at the upper limit so top headers and padding are never clipped', () => {
+    // Returning to row 0 from scrolled-down state (e.g. Search top card below group header)
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 640,
+        viewportSize: 700,
+        contentSize: 3200,
+        itemStart: 56,
+        itemEnd: 320,
+        startMargin: 36,
+        endMargin: 100,
+        snapToStart: true,
+      }),
+    ).toBe(0);
+  });
+
+  test('snaps cleanly to maxScroll at the lower limit without clipping the top of the last item', () => {
+    // Normal bottom card: plenty of room above, scrolls to maxScroll to reveal full bottom padding
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 900,
+        viewportSize: 700,
+        contentSize: 2000,
+        itemStart: 1620,
+        itemEnd: 1860,
+        startMargin: 36,
+        endMargin: 100,
+        snapToEnd: true,
+      }),
+    ).toBe(1300);
+
+    // Tall bottom card in tight viewport: caps scroll so the card top keeps startMargin
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 800,
+        viewportSize: 600,
+        contentSize: 1840,
+        itemStart: 1200,
+        itemEnd: 1720,
+        startMargin: 28,
+        endMargin: 100,
+        snapToEnd: true,
+      }),
+    ).toBe(1172);
+  });
+
+  test('keeps contextual section headers framed above focused items', () => {
+    // Scrolling up to the first episode card keeps the "Episodes" heading above it visible
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 920,
+        viewportSize: 700,
+        contentSize: 2800,
+        itemStart: 940,
+        itemEnd: 1120,
+        contextStart: 900,
+        startMargin: 36,
+        endMargin: 96,
+      }),
+    ).toBe(864);
+  });
+
+  test('leaves scroll unchanged when item is already comfortably framed and scrolls minimally otherwise', () => {
+    // Already well inside [currentScroll + startMargin, currentScroll + viewportSize - endMargin]
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 400,
+        viewportSize: 800,
+        contentSize: 2400,
+        itemStart: 520,
+        itemEnd: 740,
+        startMargin: 36,
+        endMargin: 100,
+      }),
+    ).toBe(400);
+
+    // Extending into bottom clearance zone scrolls down just enough to restore endMargin
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 400,
+        viewportSize: 800,
+        contentSize: 2400,
+        itemStart: 960,
+        itemEnd: 1150,
+        startMargin: 36,
+        endMargin: 100,
+      }),
+    ).toBe(450);
+  });
+
+  test('handles oversized items gracefully without pushing their top off-screen', () => {
+    expect(
+      computeFramedScrollTarget({
+        currentScroll: 200,
+        viewportSize: 500,
+        contentSize: 2000,
+        itemStart: 600,
+        itemEnd: 1200,
+        startMargin: 36,
+        endMargin: 96,
+      }),
+    ).toBe(600);
+  });
+});
+
+describe('computeShelfTranslateX', () => {
+  test('anchors col 0 at 0 and the last card cleanly at maxScroll', () => {
+    expect(
+      computeShelfTranslateX({
+        focusedCol: 0,
+        itemCount: 8,
+        cardLeft: 0,
+        cardWidth: 256,
+        visibleWidth: 1100,
+        trackWidth: 2244,
+      }),
+    ).toBe(0);
+
+    expect(
+      computeShelfTranslateX({
+        focusedCol: 7,
+        itemCount: 8,
+        cardLeft: 1988,
+        cardWidth: 256,
+        visibleWidth: 1100,
+        trackWidth: 2244,
+      }),
+    ).toBe(1144);
+  });
+
+  test('preserves lead-in breathing room on middle cards and returns 0 when all cards fit', () => {
+    expect(
+      computeShelfTranslateX({
+        focusedCol: 2,
+        itemCount: 8,
+        cardLeft: 568,
+        cardWidth: 256,
+        visibleWidth: 1100,
+        trackWidth: 2244,
+        leadIn: 36,
+      }),
+    ).toBe(532);
+
+    expect(
+      computeShelfTranslateX({
+        focusedCol: 2,
+        itemCount: 3,
+        cardLeft: 568,
+        cardWidth: 256,
+        visibleWidth: 1100,
+        trackWidth: 824,
+      }),
+    ).toBe(0);
   });
 });

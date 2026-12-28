@@ -3,6 +3,7 @@ import { createDropoutProvider } from '@/adapters';
 import {
   clampIndex,
   getGlyphLabels,
+  getInputManager,
   moveGridIndex,
   useAppSettings,
   useFocusMemory,
@@ -317,6 +318,12 @@ export function App() {
       setShelfCol(clampedCol);
     }
   }, [shelves, shelfRow, shelfCol]);
+
+  const runOnPointerHover = useCallback((fn: () => void) => {
+    if (getInputManager().isPointerHoverActive()) {
+      fn();
+    }
+  }, []);
 
   const enterZone = useCallback((zone: FocusZoneId) => {
     setFocusZone(zone);
@@ -1069,10 +1076,12 @@ export function App() {
           isFocused={focusZone === 'rail' && !isSettingsOpen && !activePlayback}
           session={session}
           onSelect={handleSelectNavSection}
-          onFocusIndex={(idx) => {
-            setRailIndex(idx);
-            setFocusZone('rail');
-          }}
+          onFocusIndex={(idx) =>
+            runOnPointerHover(() => {
+              setRailIndex(idx);
+              setFocusZone('rail');
+            })
+          }
         />
       )}
 
@@ -1098,7 +1107,7 @@ export function App() {
               setIsSettingsOpen(true);
             }}
             onExit={handleExitApp}
-            onHoverIndex={setLandingFocusIndex}
+            onHoverIndex={(idx) => runOnPointerHover(() => setLandingFocusIndex(idx))}
           />
         ) : selectedSeries ? (
           <SeriesDetailView
@@ -1127,18 +1136,24 @@ export function App() {
               setDetailEpisodeIndex(0);
             }}
             onPlayEpisode={(ep) => void startPlayback(ep.id)}
-            onFocusAction={(idx) => {
-              setDetailActionIndex(idx);
-              enterZone('detail-actions');
-            }}
-            onFocusSeason={(idx) => {
-              setDetailFocusedSeasonIndex(idx);
-              enterZone('detail-seasons');
-            }}
-            onFocusEpisode={(idx) => {
-              setDetailEpisodeIndex(idx);
-              enterZone('detail-episodes');
-            }}
+            onFocusAction={(idx) =>
+              runOnPointerHover(() => {
+                setDetailActionIndex(idx);
+                enterZone('detail-actions');
+              })
+            }
+            onFocusSeason={(idx) =>
+              runOnPointerHover(() => {
+                setDetailFocusedSeasonIndex(idx);
+                enterZone('detail-seasons');
+              })
+            }
+            onFocusEpisode={(idx) =>
+              runOnPointerHover(() => {
+                setDetailEpisodeIndex(idx);
+                enterZone('detail-episodes');
+              })
+            }
           />
         ) : activeSection === 'home' ? (
           <HomeView
@@ -1152,19 +1167,23 @@ export function App() {
             onHeroPrimary={handleHeroPrimary}
             onHeroSecondary={handleHeroSecondary}
             onSelectItem={handleSelectShelfItem}
-            onFocusHeroButton={(idx) => {
-              setHeroButtonIndex(idx);
-              enterZone('hero');
-            }}
-            onFocusShelfCell={(row, col) => {
-              setShelfRow(row);
-              setShelfCol(col);
-              const shelf = shelves[row];
-              if (shelf) {
-                focusMemory.save(`shelf-${shelf.id}`, { row, col });
-              }
-              enterZone('shelves');
-            }}
+            onFocusHeroButton={(idx) =>
+              runOnPointerHover(() => {
+                setHeroButtonIndex(idx);
+                enterZone('hero');
+              })
+            }
+            onFocusShelfCell={(row, col) =>
+              runOnPointerHover(() => {
+                setShelfRow(row);
+                setShelfCol(col);
+                const shelf = shelves[row];
+                if (shelf) {
+                  focusMemory.save(`shelf-${shelf.id}`, { row, col });
+                }
+                enterZone('shelves');
+              })
+            }
           />
         ) : activeSection === 'series' || activeSection === 'continue' ? (
           <BrowseView
@@ -1186,14 +1205,18 @@ export function App() {
             }}
             onSelectSeries={(s) => void openSeriesDetail(s.slug)}
             onSelectEpisode={(ep) => void startPlayback(ep.id)}
-            onHoverFilter={(idx) => {
-              setFilterIndex(idx);
-              enterZone('browse-filters');
-            }}
-            onHoverGrid={(idx) => {
-              setBrowseGridIndex(idx);
-              enterZone('browse-grid');
-            }}
+            onHoverFilter={(idx) =>
+              runOnPointerHover(() => {
+                setFilterIndex(idx);
+                enterZone('browse-filters');
+              })
+            }
+            onHoverGrid={(idx) =>
+              runOnPointerHover(() => {
+                setBrowseGridIndex(idx);
+                enterZone('browse-grid');
+              })
+            }
           />
         ) : activeSection === 'mylist' ? (
           <MyListView
@@ -1203,10 +1226,12 @@ export function App() {
             columns={myListColumns}
             onSelectSeries={(s) => void openSeriesDetail(s.slug)}
             onBrowseAll={() => handleSelectNavSection('series')}
-            onHoverIndex={(idx) => {
-              setMyListGridIndex(idx);
-              enterZone('mylist-grid');
-            }}
+            onHoverIndex={(idx) =>
+              runOnPointerHover(() => {
+                setMyListGridIndex(idx);
+                enterZone('mylist-grid');
+              })
+            }
           />
         ) : (
           <SearchView
@@ -1225,15 +1250,19 @@ export function App() {
             onKeyPress={handleOskKeyPress}
             onSelectSeries={(s) => void openSeriesDetail(s.slug)}
             onSelectEpisode={(ep) => void startPlayback(ep.id)}
-            onHoverKey={(row, col) => {
-              setOskRow(row);
-              setOskCol(col);
-              enterZone('search-keyboard');
-            }}
-            onHoverResult={(idx) => {
-              setSearchResultIndex(idx);
-              enterZone('search-results');
-            }}
+            onHoverKey={(row, col) =>
+              runOnPointerHover(() => {
+                setOskRow(row);
+                setOskCol(col);
+                enterZone('search-keyboard');
+              })
+            }
+            onHoverResult={(idx) =>
+              runOnPointerHover(() => {
+                setSearchResultIndex(idx);
+                enterZone('search-results');
+              })
+            }
           />
         )}
       </main>
@@ -1274,7 +1303,7 @@ export function App() {
           else window.location.reload();
         }}
         onClose={() => setIsSettingsOpen(false)}
-        onHoverIndex={setSettingsRowIndex}
+        onHoverIndex={(idx) => runOnPointerHover(() => setSettingsRowIndex(idx))}
       />
 
       <SignInModal

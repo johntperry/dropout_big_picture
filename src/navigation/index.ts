@@ -37,3 +37,18 @@ export {
 } from './useNavigation';
 
 export type { UseAppSettingsResult, FocusMemory } from './useNavigation';
+
+export {
+  computeFramedScrollTarget,
+  computeShelfTranslateX,
+  getHintBarClearance,
+  scrollElementIntoVerticalFrame,
+  scrollElementIntoHorizontalFrame,
+} from './scrollFraming';
+
+export type {
+  FramedScrollParams,
+  ShelfTranslateParams,
+  ScrollVerticalFrameOptions,
+  ScrollHorizontalFrameOptions,
+} from './scrollFraming';

@@ -270,6 +270,8 @@ export class InputManager {
   private destroyed = false;
   private lastSource: InputSource = 'keyboard';
   private lastGamepadGlyphStyle: GlyphStyle | null = null;
+  private pointerHoverActive = false;
+  private lastPointerPos: { x: number; y: number } | null = null;
 
   constructor(options?: InputManagerOptions) {
     this.initialRepeatDelayMs =
@@ -284,6 +286,7 @@ export class InputManager {
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.handleKeyDown);
       window.addEventListener('pointerdown', this.handlePointerDown, { passive: true });
+      window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
       window.addEventListener('gamepadconnected', this.handleGamepadConnected);
       window.addEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
       this.startGamepadPolling();
@@ -308,6 +311,16 @@ export class InputManager {
     return this.lastSource;
   }
 
+  /**
+   * Returns true only when the user has actively moved or pressed the pointer
+   * since the last keyboard/gamepad navigation action. Prevents synthetic
+   * `mouseenter` events under a stationary cursor from hijacking focus while
+   * scrolling with a controller or keyboard.
+   */
+  isPointerHoverActive(): boolean {
+    return this.pointerHoverActive;
+  }
+
   getDetectedGlyphStyle(): GlyphStyle | null {
     return this.lastGamepadGlyphStyle;
   }
@@ -315,6 +328,10 @@ export class InputManager {
   emit(action: InputAction, source: InputSource = 'keyboard', repeat = false): void {
     if (this.destroyed) {
       return;
+    }
+
+    if (source === 'keyboard' || source === 'gamepad') {
+      this.pointerHoverActive = false;
     }
 
     const payload: InputEventPayload = {
@@ -338,6 +355,7 @@ export class InputManager {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.handleKeyDown);
       window.removeEventListener('pointerdown', this.handlePointerDown);
+      window.removeEventListener('pointermove', this.handlePointerMove);
       window.removeEventListener('gamepadconnected', this.handleGamepadConnected);
       window.removeEventListener('gamepaddisconnected', this.handleGamepadDisconnected);
     }
@@ -405,11 +423,25 @@ export class InputManager {
     this.emit(action, 'keyboard', event.repeat);
   };
 
-  private readonly handlePointerDown = (): void => {
+  private readonly handlePointerDown = (event: PointerEvent): void => {
     if (this.destroyed) {
       return;
     }
+    this.pointerHoverActive = true;
+    this.lastPointerPos = { x: event.clientX, y: event.clientY };
     this.notifySourceChange('pointer');
+  };
+
+  private readonly handlePointerMove = (event: PointerEvent): void => {
+    if (this.destroyed) {
+      return;
+    }
+    const prev = this.lastPointerPos;
+    this.lastPointerPos = { x: event.clientX, y: event.clientY };
+    if (prev && Math.hypot(event.clientX - prev.x, event.clientY - prev.y) >= 4) {
+      this.pointerHoverActive = true;
+      this.notifySourceChange('pointer');
+    }
   };
 
   private readonly handleGamepadConnected = (event: GamepadEvent): void => {

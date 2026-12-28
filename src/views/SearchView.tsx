@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Clock, Film, Play, Search, Sparkles, Tv, X } from 'lucide-react';
 import type { Episode, SearchResults, Series } from '@/types/catalog';
 import type { GlyphLabels } from '@/types/navigation';
+import { scrollElementIntoVerticalFrame } from '@/navigation';
 import { OnScreenKeyboard } from '@/components/OnScreenKeyboard';
 
 export interface SearchViewProps {
@@ -47,6 +48,10 @@ export function SearchView({
   onHoverKey,
   onHoverResult,
 }: SearchViewProps) {
+  const viewRef = useRef<HTMLElement | null>(null);
+  const resultsScrollRef = useRef<HTMLDivElement | null>(null);
+  const seriesHeaderRef = useRef<HTMLDivElement | null>(null);
+  const episodesHeaderRef = useRef<HTMLDivElement | null>(null);
   const resultRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hasSteamKeyboard =
     typeof window !== 'undefined' &&
@@ -55,11 +60,80 @@ export function SearchView({
   const totalResults = results.series.length + results.episodes.length;
 
   useEffect(() => {
-    if (activeZone === 'search-results') {
-      const el = resultRefs.current[resultIndex];
-      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    resultsScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [query]);
+
+  useEffect(() => {
+    const resultsScroll = resultsScrollRef.current;
+    const viewScroll = viewRef.current;
+    const isIndependentScroll =
+      Boolean(resultsScroll) &&
+      (resultsScroll!.scrollHeight > resultsScroll!.clientHeight + 1 ||
+        window.innerWidth > 1120);
+    const container = isIndependentScroll ? resultsScroll : viewScroll;
+
+    if (!container) {
+      return;
     }
-  }, [activeZone, resultIndex, results.series.length, results.episodes.length]);
+
+    if (activeZone === 'search-keyboard') {
+      if (!isIndependentScroll && viewScroll && viewScroll.scrollTop > 0) {
+        viewScroll.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (activeZone !== 'search-results' || totalResults === 0) {
+      return;
+    }
+
+    const el = resultRefs.current[resultIndex];
+    if (!el) {
+      return;
+    }
+
+    const firstEl = resultRefs.current[0];
+    const lastEl = resultRefs.current[totalResults - 1];
+    const elRect = el.getBoundingClientRect();
+    const elCenterY = (elRect.top + elRect.bottom) / 2;
+
+    const isTopRow =
+      resultIndex === 0 ||
+      (Boolean(firstEl) &&
+        Math.abs(
+          elCenterY -
+            (firstEl!.getBoundingClientRect().top +
+              firstEl!.getBoundingClientRect().bottom) /
+              2
+        ) < 16);
+
+    const isBottomRow =
+      resultIndex >= totalResults - 1 ||
+      (Boolean(lastEl) &&
+        Math.abs(
+          elCenterY -
+            (lastEl!.getBoundingClientRect().top +
+              lastEl!.getBoundingClientRect().bottom) /
+              2
+        ) < 16);
+
+    const isFirstEpisodeAfterSeries =
+      results.series.length > 0 && resultIndex === results.series.length;
+
+    const contextEl = isFirstEpisodeAfterSeries
+      ? episodesHeaderRef.current
+      : isTopRow && !isIndependentScroll
+        ? (seriesHeaderRef.current ?? episodesHeaderRef.current)
+        : null;
+
+    scrollElementIntoVerticalFrame(container, el, {
+      contextEl,
+      startMargin: 32,
+      includeHintClearance: true,
+      snapToStart: isTopRow && isIndependentScroll,
+      snapToEnd: isBottomRow,
+    });
+  }, [activeZone, resultIndex, totalResults, results.series.length, results.episodes.length]);
 
   const handleOpenSteamKeyboard = async () => {
     const fn = window.dropoutBridge?.app.openSteamKeyboard;
@@ -71,7 +145,11 @@ export function SearchView({
   };
 
   return (
-    <section className="view-search" aria-label="Search Dropout catalog">
+    <section
+      ref={viewRef}
+      className="view-search"
+      aria-label="Search Dropout catalog"
+    >
       {/* Left Column: Query Display + Chips + On-Screen Keyboard */}
       <div className="search-left-pane">
         <header className="search-header">
@@ -191,11 +269,11 @@ export function SearchView({
             </p>
           </div>
         ) : (
-          <div className="search-results-scroll">
+          <div className="search-results-scroll" ref={resultsScrollRef}>
             {/* Series Section */}
             {results.series.length > 0 ? (
               <div className="search-results-group">
-                <div className="search-group-header">
+                <div className="search-group-header" ref={seriesHeaderRef}>
                   <Tv size={15} aria-hidden="true" />
                   <span>Series ({results.series.length})</span>
                 </div>
@@ -253,7 +331,7 @@ export function SearchView({
             {/* Episodes Section */}
             {results.episodes.length > 0 ? (
               <div className="search-results-group">
-                <div className="search-group-header">
+                <div className="search-group-header" ref={episodesHeaderRef}>
                   <Play size={15} aria-hidden="true" />
                   <span>Episodes ({results.episodes.length})</span>
                 </div>

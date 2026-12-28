@@ -23,6 +23,7 @@ import type {
   ResolvedDisplayScale,
 } from '@/types/catalog';
 import type { GlyphLabels } from '@/types/navigation';
+import { scrollElementIntoVerticalFrame } from '@/navigation';
 
 export const SETTINGS_ROW_COUNT = 8;
 
@@ -104,38 +105,23 @@ export function SettingsDrawer({
   useEffect(() => {
     if (!isOpen) return;
     const container = bodyRef.current;
-    if (!container) return;
-
-    if (focusedIndex <= 0) {
-      container.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    if (focusedIndex >= SETTINGS_ROW_COUNT - 1) {
-      container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
-      return;
-    }
-
     const el = rowRefs.current[focusedIndex];
-    if (!el) return;
+    if (!container || !el) return;
 
-    const containerRect = container.getBoundingClientRect();
-    const elRect = el.getBoundingClientRect();
-    const margin = 32;
+    const isSectionFirstRow =
+      focusedIndex === 1 || focusedIndex === 3 || focusedIndex === 7;
+    const sectionLabel = isSectionFirstRow
+      ? (el.closest('.settings-section')?.querySelector('.settings-section-label') as HTMLElement | null)
+      : null;
 
-    if (elRect.top - margin < containerRect.top) {
-      const delta = elRect.top - margin - containerRect.top;
-      container.scrollTo({
-        top: Math.max(0, container.scrollTop + delta),
-        behavior: 'smooth',
-      });
-    } else if (elRect.bottom + margin > containerRect.bottom) {
-      const delta = elRect.bottom + margin - containerRect.bottom;
-      container.scrollTo({
-        top: Math.min(container.scrollHeight, container.scrollTop + delta),
-        behavior: 'smooth',
-      });
-    }
+    scrollElementIntoVerticalFrame(container, el, {
+      contextEl: sectionLabel,
+      startMargin: 28,
+      endMargin: 28,
+      includeHintClearance: false,
+      snapToStart: focusedIndex <= 0,
+      snapToEnd: focusedIndex >= SETTINGS_ROW_COUNT - 1,
+    });
   }, [isOpen, focusedIndex]);
 
   const displayScaleLabel =

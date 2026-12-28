@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Series, Shelf as ShelfData, ShelfItem } from '@/types/catalog';
+import { getHintBarClearance } from '@/navigation';
 import { HeroBanner } from '@/components/HeroBanner';
 import { Shelf } from '@/components/Shelf';
 
@@ -156,12 +157,10 @@ export function HomeView({
 
       const viewportHeight = viewport.clientHeight;
       const maxScroll = Math.max(0, track.scrollHeight - viewportHeight);
-      const topPadding = 8;
+      const topPadding = 12;
 
-      const rootStyle = window.getComputedStyle(document.documentElement);
-      const hintClearance =
-        parseFloat(rootStyle.getPropertyValue('--hint-bar-clearance')) || 64;
-      const bottomReserve = Math.min(Math.round(hintClearance * 0.72), 62);
+      const hintClearance = getHintBarClearance(64);
+      const bottomReserve = Math.max(Math.round(hintClearance + 14), 72);
       const safeBottom = Math.max(200, viewportHeight - bottomReserve);
 
       const rowTop = rowEl.offsetTop;

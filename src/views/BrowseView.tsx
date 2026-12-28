@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { PlayCircle, Tv } from 'lucide-react';
 import type { Episode, Series, ShelfItem } from '@/types/catalog';
+import {
+  scrollElementIntoHorizontalFrame,
+  scrollElementIntoVerticalFrame,
+} from '@/navigation';
 import { MediaCard } from '@/components/MediaCard';
 
 export const BROWSE_CATEGORIES: Array<{ id: string; label: string }> = [
@@ -120,16 +124,27 @@ export function BrowseView({
   const itemCount = mode === 'series' ? seriesCards.length : episodeCards.length;
 
   useEffect(() => {
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [mode, selectedCategory]);
+
+  useEffect(() => {
     if (activeZone !== 'browse-filters') {
       return;
     }
     const bar = filterBarRef.current;
     const pill = bar?.children.item(focusedFilterIndex) as HTMLElement | null;
-    pill?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    scrollElementIntoHorizontalFrame(bar, pill, {
+      margin: 36,
+      snapToStart: focusedFilterIndex <= 0,
+      snapToEnd: focusedFilterIndex >= BROWSE_CATEGORIES.length - 1,
+    });
+    if (scrollContainerRef.current && scrollContainerRef.current.scrollTop > 0) {
+      scrollContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, [activeZone, focusedFilterIndex]);
 
   useEffect(() => {
-    if (activeZone !== 'browse-grid') {
+    if (activeZone !== 'browse-grid' || itemCount === 0) {
       return;
     }
     const container = scrollContainerRef.current;
@@ -142,21 +157,18 @@ export function BrowseView({
       return;
     }
 
-    const margin = 36;
-    const cardTop = cardEl.offsetTop;
-    const cardBottom = cardTop + cardEl.offsetHeight;
-    const viewTop = container.scrollTop;
-    const viewBottom = viewTop + container.clientHeight;
+    const safeCols = Math.max(1, columns);
+    const isFirstRow = focusedGridIndex < safeCols;
+    const lastRowIndex = Math.floor(Math.max(0, itemCount - 1) / safeCols);
+    const isLastRow = Math.floor(focusedGridIndex / safeCols) >= lastRowIndex;
 
-    if (cardTop - margin < viewTop) {
-      container.scrollTo({ top: Math.max(0, cardTop - margin), behavior: 'smooth' });
-    } else if (cardBottom + margin > viewBottom) {
-      container.scrollTo({
-        top: Math.max(0, cardBottom + margin - container.clientHeight),
-        behavior: 'smooth',
-      });
-    }
-  }, [activeZone, focusedGridIndex, mode, selectedCategory]);
+    scrollElementIntoVerticalFrame(container, cardEl, {
+      startMargin: 36,
+      includeHintClearance: true,
+      snapToStart: isFirstRow,
+      snapToEnd: isLastRow,
+    });
+  }, [activeZone, focusedGridIndex, columns, itemCount, mode, selectedCategory]);
 
   const gridStyle = {
     '--grid-cols': Math.max(1, columns),

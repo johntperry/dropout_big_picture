@@ -765,6 +765,7 @@ html[data-scale='compact'] .hero-banner {
 }
 
 .shelf__track {
+  position: relative;
   display: flex;
   align-items: stretch;
   gap: var(--card-gap);
@@ -792,11 +793,12 @@ html[data-scale='compact'] .hero-banner {
 }
 
 .home-view__shelves-track {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  padding-top: 0.45rem;
-  padding-bottom: calc(var(--hint-bar-clearance) + 56px);
+  padding-top: 0.65rem;
+  padding-bottom: calc(var(--hint-bar-clearance) + 4rem);
   will-change: transform;
   transition: transform var(--duration-med) var(--ease-tv);
 }
@@ -810,7 +812,7 @@ html[data-scale='compact'] .hero-banner {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: var(--shell-pad-top) 0 5.5rem;
+  padding: var(--shell-pad-top) 0 0;
   overflow: hidden;
 }
 
@@ -831,12 +833,14 @@ html[data-scale='compact'] .hero-banner {
 }
 
 .browse-filters {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 0.65rem;
-  padding: 0.45rem var(--shell-pad-x) 1.05rem;
+  padding: 0.65rem var(--shell-pad-x) 1.2rem;
   overflow-x: auto;
+  scroll-behavior: smooth;
 }
 
 .filter-pill {
@@ -880,11 +884,12 @@ html[data-scale='compact'] .hero-banner {
 }
 
 .bp-grid-scroll {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   scroll-behavior: smooth;
-  padding: 18px var(--shell-pad-x) 5.5rem;
+  padding: clamp(24px, 2.8vh, 36px) var(--shell-pad-x) calc(var(--hint-bar-clearance) + 3.25rem);
 }
 
 .bp-grid {

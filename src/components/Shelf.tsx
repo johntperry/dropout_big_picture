@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Shelf as ShelfData, ShelfItem } from '@/types/catalog';
+import { computeShelfTranslateX } from '@/navigation';
 import { MediaCard } from './MediaCard';
 
 export interface ShelfProps {
@@ -48,17 +49,34 @@ export function Shelf({
       const padLeft = parseFloat(viewportStyle.paddingLeft) || 0;
       const padRight = parseFloat(viewportStyle.paddingRight) || 0;
       const visibleWidth = viewport.clientWidth - padLeft - padRight;
-      const maxScroll = Math.max(0, track.scrollWidth - visibleWidth);
 
-      // Keep focused card near the left reading edge with generous lead-in context
-      const leadIn = clampedCol > 0 ? 36 : 0;
-      const desired = Math.max(0, cardEl.offsetLeft - leadIn);
-      setTranslateX(Math.min(desired, maxScroll));
+      setTranslateX(
+        computeShelfTranslateX({
+          focusedCol: clampedCol,
+          itemCount: shelf.items.length,
+          cardLeft: cardEl.offsetLeft,
+          cardWidth: cardEl.offsetWidth,
+          visibleWidth,
+          trackWidth: track.scrollWidth,
+          leadIn: 36,
+        })
+      );
     };
 
     computeOffset();
     window.addEventListener('resize', computeOffset);
-    return () => window.removeEventListener('resize', computeOffset);
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(computeOffset);
+      if (viewportRef.current) ro.observe(viewportRef.current);
+      if (trackRef.current) ro.observe(trackRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('resize', computeOffset);
+      ro?.disconnect();
+    };
   }, [isActiveRow, clampedCol, shelf.items.length, shelf.id]);
 
   if (shelf.items.length === 0) {

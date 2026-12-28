@@ -10,6 +10,10 @@ import {
 } from 'lucide-react';
 import type { Episode, Series } from '@/types/catalog';
 import type { GlyphLabels } from '@/types/navigation';
+import {
+  scrollElementIntoHorizontalFrame,
+  scrollElementIntoVerticalFrame,
+} from '@/navigation';
 
 export interface SeriesDetailViewProps {
   series: Series;
@@ -83,6 +87,10 @@ export function SeriesDetailView({
   const activeSeason = series.seasons[safeSeasonIndex] ?? series.seasons[0];
   const episodes = activeSeason?.episodes ?? [];
 
+  const viewRef = useRef<HTMLElement | null>(null);
+  const seasonsHeaderRef = useRef<HTMLDivElement | null>(null);
+  const seasonsStripRef = useRef<HTMLDivElement | null>(null);
+  const episodesHeaderRef = useRef<HTMLDivElement | null>(null);
   const episodeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const seasonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -113,21 +121,49 @@ export function SeriesDetailView({
   }, [series]);
 
   useEffect(() => {
+    viewRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+    seasonsStripRef.current?.scrollTo({ left: 0, behavior: 'auto' });
+  }, [series.slug]);
+
+  useEffect(() => {
+    if (activeZone === 'detail-actions') {
+      viewRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeZone, focusedActionIndex]);
+
+  useEffect(() => {
     if (activeZone === 'detail-episodes') {
       const el = episodeRefs.current[focusedEpisodeIndex];
-      el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const isFirstEpisode = focusedEpisodeIndex <= 0;
+      const isLastEpisode = focusedEpisodeIndex >= episodes.length - 1;
+      scrollElementIntoVerticalFrame(viewRef.current, el, {
+        contextEl: isFirstEpisode ? episodesHeaderRef.current : null,
+        startMargin: 36,
+        includeHintClearance: true,
+        snapToEnd: isLastEpisode,
+      });
     }
-  }, [activeZone, focusedEpisodeIndex, safeSeasonIndex]);
+  }, [activeZone, focusedEpisodeIndex, safeSeasonIndex, episodes.length]);
 
   useEffect(() => {
     if (activeZone === 'detail-seasons') {
       const el = seasonRefs.current[focusedSeasonIndex];
-      el?.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+      scrollElementIntoVerticalFrame(viewRef.current, seasonsStripRef.current, {
+        contextEl: seasonsHeaderRef.current,
+        startMargin: 36,
+        includeHintClearance: true,
+      });
+      scrollElementIntoHorizontalFrame(seasonsStripRef.current, el, {
+        margin: 28,
+        snapToStart: focusedSeasonIndex <= 0,
+        snapToEnd: focusedSeasonIndex >= series.seasons.length - 1,
+      });
     }
-  }, [activeZone, focusedSeasonIndex]);
+  }, [activeZone, focusedSeasonIndex, series.seasons.length]);
 
   return (
     <section
+      ref={viewRef}
       className="view-series-detail"
       aria-label={`${series.title} details`}
       style={{ '--series-accent': series.accentColor } as React.CSSProperties}
@@ -236,7 +272,7 @@ export function SeriesDetailView({
 
         {/* Season Picker */}
         <div className="detail-seasons-section">
-          <div className="detail-section-header">
+          <div className="detail-section-header" ref={seasonsHeaderRef}>
             <h2 className="detail-section-title">Seasons</h2>
             <div className="detail-bumper-hints" aria-hidden="true">
               <kbd className="tv-glyph">{glyphs.tabPrev}</kbd>
@@ -246,7 +282,12 @@ export function SeriesDetailView({
             </div>
           </div>
 
-          <div className="detail-seasons-strip" role="tablist" aria-label="Seasons">
+          <div
+            className="detail-seasons-strip"
+            ref={seasonsStripRef}
+            role="tablist"
+            aria-label="Seasons"
+          >
             {series.seasons.map((season, idx) => {
               const isSelected = idx === safeSeasonIndex;
               const isFocused =
@@ -284,7 +325,7 @@ export function SeriesDetailView({
 
         {/* Episode List */}
         <div className="detail-episodes-section">
-          <div className="detail-section-header">
+          <div className="detail-section-header" ref={episodesHeaderRef}>
             <h2 className="detail-section-title">
               {activeSeason
                 ? `${activeSeason.title || `Season ${activeSeason.number}`} Episodes`

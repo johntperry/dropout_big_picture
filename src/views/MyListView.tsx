@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { Bookmark, Compass } from 'lucide-react';
 import type { Series, ShelfItem } from '@/types/catalog';
+import { scrollElementIntoVerticalFrame } from '@/navigation';
 import { MediaCard } from '@/components/MediaCard';
 
 export interface MyListViewProps {
@@ -62,21 +63,18 @@ export function MyListView({
       return;
     }
 
-    const margin = 36;
-    const cardTop = cardEl.offsetTop;
-    const cardBottom = cardTop + cardEl.offsetHeight;
-    const viewTop = container.scrollTop;
-    const viewBottom = viewTop + container.clientHeight;
+    const safeCols = Math.max(1, columns);
+    const isFirstRow = focusedIndex < safeCols;
+    const lastRowIndex = Math.floor(Math.max(0, seriesList.length - 1) / safeCols);
+    const isLastRow = Math.floor(focusedIndex / safeCols) >= lastRowIndex;
 
-    if (cardTop - margin < viewTop) {
-      container.scrollTo({ top: Math.max(0, cardTop - margin), behavior: 'smooth' });
-    } else if (cardBottom + margin > viewBottom) {
-      container.scrollTo({
-        top: Math.max(0, cardBottom + margin - container.clientHeight),
-        behavior: 'smooth',
-      });
-    }
-  }, [isFocused, focusedIndex, seriesList.length]);
+    scrollElementIntoVerticalFrame(container, cardEl, {
+      startMargin: 36,
+      includeHintClearance: true,
+      snapToStart: isFirstRow,
+      snapToEnd: isLastRow,
+    });
+  }, [isFocused, focusedIndex, columns, seriesList.length]);
 
   const gridStyle = {
     '--grid-cols': Math.max(1, columns),
