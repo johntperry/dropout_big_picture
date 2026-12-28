@@ -23,4 +23,4 @@ description: Dropout Big Picture UI design system, 10-foot Leanback ergonomics, 
 - **Keyboard/gamepad hygiene:** Prevent default browser activation on `Enter` in `InputManager` outside text inputs so keyboard navigation never double-triggers native `<button>` clicks.
 
 ## Packaging & Release Conventions
-- Keep `desktopName` (`package.json`) and `linux.syncDesktopName: true` (`electron-builder.yml`) configured for Wayland/Gamescope `WM_CLASS` matching, and keep official SteamOS artwork in `build/steam-artwork/` so `.github/workflows/release.yml` bundles it alongside the Linux AppImage.
+- Keep `desktopName` (`package.json`) and `linux.syncDesktopName: true` (`electron-builder.yml`) configured for Wayland/Gamescope `WM_CLASS` matching, and keep official SteamOS artwork in `build/steam-artwork/` so `.github/workflows/release.yml` bundles it alongside the Linux AppImage and Flatpak (`uk.johnperry.dropout-big-picture`, published via Cloudflare R2 at `https://flatpak.johnperry.uk/`).

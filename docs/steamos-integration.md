@@ -142,19 +142,20 @@ Bundle the resulting `dist/` directory inside your castLabs ECS Electron app and
 - **AppImage (fastest for Steam Deck):**
   - Target `AppImage` (`x64`).
   - Place `DropoutBigPicture.AppImage` in `~/Applications/` and run `chmod +x ~/Applications/DropoutBigPicture.AppImage`.
-- **Flatpak (cleanest sandbox on SteamOS immutable root):**
-  - Base on `org.freedesktop.Platform` + `org.electronjs.Electron2.BaseApp`.
-  - Grant `--socket=wayland`, `--socket=fallback-x11`, `--socket=pulseaudio`, `--device=dri`, `--share=network`, and `--filesystem=xdg-run/app/com.discordapp.Discord:create` (optional) in the Flatpak manifest.
+- **Flatpak *(recommended on SteamOS immutable root)*:**
+  - Manifest lives in `packaging/flatpak/uk.johnperry.dropout-big-picture.yml` (based on `org.freedesktop.Platform//25.08` + `org.electronjs.Electron2.BaseApp//25.08` with `zypak-wrapper`, `strip: false`, and `no-debuginfo: true`).
+  - Grants `--share=ipc`, `--share=network`, `--socket=wayland`, `--socket=fallback-x11`, `--socket=pulseaudio`, `--device=all`, and `--talk-name=org.freedesktop.ScreenSaver`.
+  - Published via Cloudflare R2 (`https://flatpak.johnperry.uk/`); see [docs/flatpak-cloudflare-r2.md](./flatpak-cloudflare-r2.md).
 
 ### Adding to Steam Gaming Mode
 
 1. Switch Steam Deck to **Desktop Mode**.
 2. Open **Steam** → **Games** → **Add a Non-Steam Game to My Library…**
-3. Select the packaged AppImage (or `flatpak` binary with launch option `run tv.dropout.BigPicture`).
+3. Select **Dropout Big Picture** (for Flatpak: runs `flatpak run uk.johnperry.dropout-big-picture`) or browse to the AppImage in `~/Applications/`.
 4. Right-click the entry → **Properties**:
-   - **Shortcut Name:** `Dropout`
-   - **Launch Options:** `--fullscreen --enable-features=VaapiVideoDecodeLinuxGL`
+   - **Shortcut Name:** `Dropout Big Picture`
+   - **Launch Options:** `--fullscreen`
    - **Compatibility:** Leave unchecked (runs natively on Linux, no Proton needed).
    - **Controller:** Enable Steam Input with **Gamepad with Joystick Trackpad**.
-5. Optional: Apply Dropout capsule, hero, and logo artwork via **SteamGridDB** (Decky plugin or SGDBoop).
-6. Return to **Gaming Mode** and launch **Dropout** directly into 10-foot Big Picture mode.
+5. Optional: Apply Dropout capsule, hero, and logo artwork from `Dropout-Big-Picture-SteamOS-Artwork.zip` in Releases (or SteamGridDB).
+6. Return to **Gaming Mode** and launch **Dropout Big Picture** directly into 10-foot Big Picture mode.

@@ -60,7 +60,7 @@ bun test                # Unit tests
 bun run dist:appimage   # Build Linux AppImage
 ```
 
-See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture details.
+See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture details and [docs/flatpak-cloudflare-r2.md](docs/flatpak-cloudflare-r2.md) for Flatpak hosting via Cloudflare R2.
 
 ## License
 
