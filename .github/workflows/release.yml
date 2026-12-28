@@ -106,6 +106,7 @@ jobs:
             flatpak-build \
             packaging/flatpak/uk.johnperry.dropout-big-picture.yml
 
+          mkdir -p flatpak-repo/refs/remotes flatpak-repo/refs/mirrors
           flatpak build-update-repo --generate-static-deltas flatpak-repo
           cp packaging/flatpak/dropout-big-picture.flatpakrepo flatpak-repo/dropout-big-picture.flatpakrepo
           echo "flatpak.johnperry.uk" > flatpak-repo/CNAME
