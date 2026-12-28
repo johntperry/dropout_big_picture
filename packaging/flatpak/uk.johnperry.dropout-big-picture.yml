@@ -1,4 +1,4 @@
-app-id: dev.johnperry.dropout-big-picture
+app-id: uk.johnperry.dropout-big-picture
 runtime: org.freedesktop.Platform
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
@@ -26,9 +26,9 @@ modules:
     build-commands:
       - cp -r app /app/dropout-big-picture
       - install -Dm755 run.sh /app/bin/dropout-big-picture
-      - install -Dm644 dev.johnperry.dropout-big-picture.desktop /app/share/applications/dev.johnperry.dropout-big-picture.desktop
-      - install -Dm644 dev.johnperry.dropout-big-picture.metainfo.xml /app/share/metainfo/dev.johnperry.dropout-big-picture.metainfo.xml
-      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/dev.johnperry.dropout-big-picture.png
+      - install -Dm644 uk.johnperry.dropout-big-picture.desktop /app/share/applications/uk.johnperry.dropout-big-picture.desktop
+      - install -Dm644 uk.johnperry.dropout-big-picture.metainfo.xml /app/share/metainfo/uk.johnperry.dropout-big-picture.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/uk.johnperry.dropout-big-picture.png
     sources:
       - type: dir
         path: ../../release/linux-unpacked
@@ -36,9 +36,9 @@ modules:
       - type: file
         path: ../../build/icon.png
       - type: file
-        path: dev.johnperry.dropout-big-picture.desktop
+        path: uk.johnperry.dropout-big-picture.desktop
       - type: file
-        path: dev.johnperry.dropout-big-picture.metainfo.xml
+        path: uk.johnperry.dropout-big-picture.metainfo.xml
       - type: script
         dest-filename: run.sh
         commands:

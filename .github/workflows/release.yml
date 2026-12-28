@@ -101,18 +101,21 @@ jobs:
             --user \
             --force-clean \
             --disable-rofiles-fuse \
+            --default-branch=stable \
             --repo=flatpak-repo \
             flatpak-build \
-            packaging/flatpak/dev.johnperry.dropout-big-picture.yml
+            packaging/flatpak/uk.johnperry.dropout-big-picture.yml
 
           flatpak build-update-repo --generate-static-deltas flatpak-repo
           cp packaging/flatpak/dropout-big-picture.flatpakrepo flatpak-repo/dropout-big-picture.flatpakrepo
+          echo "flatpak.johnperry.uk" > flatpak-repo/CNAME
           touch flatpak-repo/.nojekyll
 
           flatpak build-bundle \
             flatpak-repo \
             "release/Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.flatpak" \
-            dev.johnperry.dropout-big-picture \
+            uk.johnperry.dropout-big-picture \
+            stable \
             --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
 
       - name: Publish Flatpak OSTree repo to gh-pages
@@ -166,8 +169,8 @@ jobs:
             ### Steam Deck / SteamOS Installation (Flatpak — recommended)
             One-time setup in **Desktop Mode → Konsole**:
             ```bash
-            flatpak remote-add --user --if-not-exists dropout-big-picture https://johntperry.github.io/dropout_big_picture/dropout-big-picture.flatpakrepo
-            flatpak install --user dropout-big-picture dev.johnperry.dropout-big-picture
+            flatpak remote-add --user --if-not-exists dropout-big-picture https://flatpak.johnperry.uk/dropout-big-picture.flatpakrepo
+            flatpak install --user dropout-big-picture uk.johnperry.dropout-big-picture
             ```
             To update later:
             ```bash

@@ -10,8 +10,8 @@ Unofficial 10-foot TV & SteamOS Big Picture frontend for [Dropout.tv](https://ww
 
 1. **Install** in **Desktop Mode → Konsole**:
    ```bash
-   flatpak remote-add --user --if-not-exists dropout-big-picture https://johntperry.github.io/dropout_big_picture/dropout-big-picture.flatpakrepo
-   flatpak install --user dropout-big-picture dev.johnperry.dropout-big-picture
+   flatpak remote-add --user --if-not-exists dropout-big-picture https://flatpak.johnperry.uk/dropout-big-picture.flatpakrepo
+   flatpak install --user dropout-big-picture uk.johnperry.dropout-big-picture
    ```
 2. **Update later:**
    ```bash

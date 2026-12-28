@@ -4,6 +4,6 @@ Comment=10-foot TV and SteamOS Big Picture frontend for Dropout.tv
 Exec=dropout-big-picture %U
 Terminal=false
 Type=Application
-Icon=dev.johnperry.dropout-big-picture
+Icon=uk.johnperry.dropout-big-picture
 StartupWMClass=dropout-big-picture
 Categories=AudioVideo;Video;TV;

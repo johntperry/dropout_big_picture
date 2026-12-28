@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>dev.johnperry.dropout-big-picture</id>
+  <id>uk.johnperry.dropout-big-picture</id>
   <name>Dropout Big Picture</name>
   <summary>10-foot TV and SteamOS Big Picture frontend for Dropout.tv</summary>
   <metadata_license>MIT</metadata_license>
@@ -11,7 +11,7 @@
       for official Dropout.tv using Vimeo OTT and Widevine DRM via castLabs Electron.
     </p>
   </description>
-  <launchable type="desktop-id">dev.johnperry.dropout-big-picture.desktop</launchable>
+  <launchable type="desktop-id">uk.johnperry.dropout-big-picture.desktop</launchable>
   <url type="homepage">https://github.com/johntperry/dropout_big_picture</url>
   <url type="bugtracker">https://github.com/johntperry/dropout_big_picture/issues</url>
 </component>
