@@ -1,0 +1,41 @@
+app-id: dev.johnperry.dropout-big-picture
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '24.08'
+command: dropout-big-picture
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=all
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --env=ELECTRON_OZONE_PLATFORM_HINT=auto
+
+modules:
+  - name: dropout-big-picture
+    buildsystem: simple
+    build-commands:
+      - cp -r app /app/dropout-big-picture
+      - install -Dm755 run.sh /app/bin/dropout-big-picture
+      - install -Dm644 dev.johnperry.dropout-big-picture.desktop /app/share/applications/dev.johnperry.dropout-big-picture.desktop
+      - install -Dm644 dev.johnperry.dropout-big-picture.metainfo.xml /app/share/metainfo/dev.johnperry.dropout-big-picture.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/512x512/apps/dev.johnperry.dropout-big-picture.png
+    sources:
+      - type: dir
+        path: ../../release/linux-unpacked
+        dest: app
+      - type: file
+        path: ../../build/icon.png
+      - type: file
+        path: dev.johnperry.dropout-big-picture.desktop
+      - type: file
+        path: dev.johnperry.dropout-big-picture.metainfo.xml
+      - type: script
+        dest-filename: run.sh
+        commands:
+          - exec zypak-wrapper /app/dropout-big-picture/dropout-big-picture "$@"

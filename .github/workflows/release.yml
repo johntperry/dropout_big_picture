@@ -1,4 +1,4 @@
-name: Release Linux AppImage
+name: Release Linux AppImage & Flatpak
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to publish (e.g. v0.1.0). Defaults to v<package.json version>.'
+        description: 'Release tag to publish (e.g. v0.1.1). Defaults to v<package.json version>.'
         required: false
         type: string
       prerelease:
@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   build-and-release:
-    name: Build & Release AppImage (x86_64)
+    name: Build & Release AppImage & Flatpak (x86_64)
     runs-on: ubuntu-latest
 
     steps:
@@ -67,13 +67,77 @@ jobs:
           bun --bun run build
           bun run build:electron
 
-      - name: Build Linux AppImage (castLabs ECS)
+      - name: Build Linux AppImage & unpacked dir (castLabs ECS)
         run: |
           bun --bun ./node_modules/electron-builder/cli.js \
-            --linux AppImage \
+            --linux AppImage dir \
             --publish never \
             --config electron-builder.yml \
             -c.extraMetadata.version="${{ steps.meta.outputs.version }}"
+
+      - name: Install Flatpak build tools & runtimes
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder ostree
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub \
+            org.freedesktop.Platform//24.08 \
+            org.freedesktop.Sdk//24.08 \
+            org.electronjs.Electron2.BaseApp//24.08
+
+      - name: Build Flatpak repo & bundle
+        shell: bash
+        run: |
+          rm -rf flatpak-repo flatpak-build
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" flatpak-repo
+            rm -rf flatpak-repo/.git
+          else
+            mkdir -p flatpak-repo
+          fi
+
+          flatpak-builder \
+            --user \
+            --force-clean \
+            --disable-rofiles-fuse \
+            --repo=flatpak-repo \
+            flatpak-build \
+            packaging/flatpak/dev.johnperry.dropout-big-picture.yml
+
+          flatpak build-update-repo --generate-static-deltas flatpak-repo
+          cp packaging/flatpak/dropout-big-picture.flatpakrepo flatpak-repo/dropout-big-picture.flatpakrepo
+          touch flatpak-repo/.nojekyll
+
+          flatpak build-bundle \
+            flatpak-repo \
+            "release/Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.flatpak" \
+            dev.johnperry.dropout-big-picture \
+            --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: Publish Flatpak OSTree repo to gh-pages
+        shell: bash
+        run: |
+          REPO_URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          rm -rf gh-pages-deploy
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null 2>&1; then
+            git clone --depth 1 --branch gh-pages "${REPO_URL}" gh-pages-deploy
+            rm -rf gh-pages-deploy/* gh-pages-deploy/.nojekyll
+          else
+            mkdir -p gh-pages-deploy
+            git -C gh-pages-deploy init -b gh-pages
+            git -C gh-pages-deploy remote add origin "${REPO_URL}"
+          fi
+          cp -a flatpak-repo/. gh-pages-deploy/
+          git -C gh-pages-deploy config user.name "github-actions[bot]"
+          git -C gh-pages-deploy config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C gh-pages-deploy add -A
+          if git -C gh-pages-deploy diff --cached --quiet; then
+            echo "No changes to gh-pages."
+          else
+            git -C gh-pages-deploy commit -m "chore(flatpak): publish ${{ steps.meta.outputs.tag }}"
+            git -C gh-pages-deploy push origin gh-pages
+          fi
 
       - name: Package SteamOS artwork & checksums
         shell: bash
@@ -83,7 +147,7 @@ jobs:
           fi
           (
             cd release
-            sha256sum *.AppImage Dropout-Big-Picture-SteamOS-Artwork.zip > SHA256SUMS.txt
+            sha256sum *.AppImage *.flatpak Dropout-Big-Picture-SteamOS-Artwork.zip > SHA256SUMS.txt
           )
           ls -lh release/
 
@@ -99,16 +163,29 @@ jobs:
 
             Controller-first 10-foot TV and SteamOS Big Picture frontend wrapper for official [Dropout.tv](https://watch.dropout.tv/) (Vimeo OTT + Widevine CDM via castLabs ECS).
 
-            ### Steam Deck / SteamOS Installation
+            ### Steam Deck / SteamOS Installation (Flatpak — recommended)
+            One-time setup in **Desktop Mode → Konsole**:
+            ```bash
+            flatpak remote-add --user --if-not-exists dropout-big-picture https://johntperry.github.io/dropout_big_picture/dropout-big-picture.flatpakrepo
+            flatpak install --user dropout-big-picture dev.johnperry.dropout-big-picture
+            ```
+            To update later:
+            ```bash
+            flatpak update
+            ```
+            *(Alternatively, install the attached `.flatpak` file directly with `flatpak install --user ./Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.flatpak`.)*
+
+            ### Steam Deck / SteamOS Installation (AppImage)
             1. Download `Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.AppImage` (and optionally `Dropout-Big-Picture-SteamOS-Artwork.zip` for Steam Library Hero/Logo/Grid artwork).
             2. Place the AppImage in `~/Applications/` and make it executable:
                ```bash
                chmod +x ~/Applications/Dropout-Big-Picture-${{ steps.meta.outputs.version }}-x86_64.AppImage
                ```
             3. Launch once in **Desktop Mode** to complete the one-time Widevine CDM download and sign in to your official Dropout.tv account.
-            4. In Steam (**Desktop Mode**), click **Games → Add a Non-Steam Game to My Library…**, select the AppImage, set **Launch Options** to `--fullscreen`, and leave **Compatibility** unchecked.
+            4. In Steam (**Desktop Mode**), click **Games → Add a Non-Steam Game to My Library…**, select the app, set **Launch Options** to `--fullscreen`, and leave **Compatibility** unchecked.
             5. Switch back to **Gaming Mode**, select **Gamepad with Joystick Trackpad**, and enjoy!
           files: |
             release/*.AppImage
+            release/*.flatpak
             release/Dropout-Big-Picture-SteamOS-Artwork.zip
             release/SHA256SUMS.txt

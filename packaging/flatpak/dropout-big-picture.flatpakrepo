@@ -1,0 +1,8 @@
+[Flatpak Repo]
+Title=Dropout Big Picture
+Url=https://johntperry.github.io/dropout_big_picture/
+Homepage=https://github.com/johntperry/dropout_big_picture
+Comment=10-foot TV and SteamOS Big Picture frontend for Dropout.tv
+Description=Unofficial 10-foot TV and SteamOS Big Picture frontend for Dropout.tv
+Icon=https://raw.githubusercontent.com/johntperry/dropout_big_picture/master/build/icon.png
+GPGVerify=false
