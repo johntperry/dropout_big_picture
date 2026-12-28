@@ -6,20 +6,35 @@ Unofficial 10-foot TV & SteamOS Big Picture frontend for [Dropout.tv](https://ww
 
 ## Steam Deck / SteamOS Setup
 
-1. **Download** the latest `Dropout-Big-Picture-*.AppImage` (and optional `Dropout-Big-Picture-SteamOS-Artwork.zip`) from [Releases](https://github.com/johntperry/dropout_big_picture/releases) in **Desktop Mode**.
-2. **Move to `~/Applications/`** so SteamOS updates do not wipe it:
+### Flatpak *(recommended)*
+
+1. **Install** in **Desktop Mode → Konsole**:
+   ```bash
+   flatpak remote-add --user --if-not-exists dropout-big-picture https://johntperry.github.io/dropout_big_picture/dropout-big-picture.flatpakrepo
+   flatpak install --user dropout-big-picture dev.johnperry.dropout-big-picture
+   ```
+2. **Update later:**
+   ```bash
+   flatpak update
+   ```
+   *(Updates also appear in **Discover**. Alternatively, download the `.flatpak` bundle from [Releases](https://github.com/johntperry/dropout_big_picture/releases) and run `flatpak install --user ~/Downloads/Dropout-Big-Picture-*.flatpak`.)*
+
+### AppImage *(alternative)*
+
+1. **Download** the latest `Dropout-Big-Picture-*.AppImage` from [Releases](https://github.com/johntperry/dropout_big_picture/releases) in **Desktop Mode**, move it to `~/Applications/`, and make it executable:
    ```bash
    mkdir -p ~/Applications
    mv ~/Downloads/Dropout-Big-Picture-*.AppImage ~/Applications/
+   chmod +x ~/Applications/Dropout-Big-Picture-*.AppImage
    ```
-3. **Make executable:**
-   - **GUI:** Right-click the `.AppImage` → **Properties** → **Permissions** → check **Is executable**.
-   - **Terminal:** `chmod +x ~/Applications/Dropout-Big-Picture-*.AppImage`
-4. **First launch (Desktop Mode):** Run the AppImage once to download Widevine CDM and sign in to Dropout.tv.
-5. **Add to Steam:**
-   - **Steam → Games → Add a Non-Steam Game… → Browse…** *(All Files)* → select the AppImage in `~/Applications/`.
-   - Right-click the shortcut → **Properties** → set **Launch Options** to `--fullscreen` and leave **Compatibility** unchecked.
-   - *(Optional)* Apply the custom Hero, Logo, Cover, and Icon from `Dropout-Big-Picture-SteamOS-Artwork.zip`.
+
+### First Launch & Steam Gaming Mode
+
+1. **First launch (Desktop Mode):** Run the app once to download Widevine CDM and sign in to Dropout.tv.
+2. **Add to Steam:**
+   - **Steam → Games → Add a Non-Steam Game…** and select **Dropout Big Picture** (or browse to `~/Applications/*.AppImage`).
+   - Right-click the shortcut → **Properties** → append `--fullscreen` to **Launch Options** and leave **Compatibility** unchecked.
+   - *(Optional)* Apply the custom Hero, Logo, Cover, and Icon from `Dropout-Big-Picture-SteamOS-Artwork.zip` in [Releases](https://github.com/johntperry/dropout_big_picture/releases).
    - Switch to **Gaming Mode** and use the **Gamepad with Joystick Trackpad** controller layout.
 
 ## Controls
@@ -59,6 +74,6 @@ See [docs/steamos-integration.md](docs/steamos-integration.md) for architecture 
 | Area | Level | Notes |
 | --- | --- | --- |
 | Core code | `Significant` | React/TypeScript app, gamepad/keyboard input manager, and Electron Dropout.tv/Vimeo OTT backend |
-| Tests & boilerplate | `Significant` | Bun unit test suites, Electron build configs, and GitHub Actions AppImage release workflow |
+| Tests & boilerplate | `Significant` | Bun unit test suites, Electron build configs, and GitHub Actions AppImage & Flatpak release workflow |
 | UI & assets | `Significant` | 10-foot Leanback CSS/HUD, preview SVG artwork generator, and sized SteamOS artwork pack |
 | Docs & prose | `Significant` | `README.md`, SteamOS integration guide, and handoff docs |
