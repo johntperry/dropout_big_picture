@@ -144,7 +144,7 @@ Bundle the resulting `dist/` directory inside your castLabs ECS Electron app and
   - Place `DropoutBigPicture.AppImage` in `~/Applications/` and run `chmod +x ~/Applications/DropoutBigPicture.AppImage`.
 - **Flatpak *(recommended on SteamOS immutable root)*:**
   - Manifest lives in `packaging/flatpak/uk.johnperry.dropout-big-picture.yml` (based on `org.freedesktop.Platform//25.08` + `org.electronjs.Electron2.BaseApp//25.08` with `zypak-wrapper`, `strip: false`, and `no-debuginfo: true`).
-  - Grants `--share=ipc`, `--share=network`, `--socket=wayland`, `--socket=fallback-x11`, `--socket=pulseaudio`, `--device=all`, and `--talk-name=org.freedesktop.ScreenSaver`.
+  - Grants `--share=ipc`, `--share=network`, `--socket=x11`, `--socket=pulseaudio`, `--device=all`, `--filesystem=/run/udev:ro`, and `--talk-name=org.freedesktop.ScreenSaver`.
   - Published via Cloudflare R2 (`https://flatpak.johnperry.uk/`); see [docs/flatpak-cloudflare-r2.md](./flatpak-cloudflare-r2.md).
 
 ### Adding to Steam Gaming Mode

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Name=Dropout Big Picture
 Comment=10-foot TV and SteamOS Big Picture frontend for Dropout.tv
-Exec=dropout-big-picture %U
+Exec=dropout-big-picture
 Terminal=false
 Type=Application
 Icon=uk.johnperry.dropout-big-picture

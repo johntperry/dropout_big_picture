@@ -13,12 +13,12 @@ build-options:
 finish-args:
   - --share=ipc
   - --share=network
-  - --socket=wayland
-  - --socket=fallback-x11
+  - --socket=x11
   - --socket=pulseaudio
   - --device=all
+  - --filesystem=/run/udev:ro
   - --talk-name=org.freedesktop.ScreenSaver
-  - --env=ELECTRON_OZONE_PLATFORM_HINT=auto
+  - --env=ELECTRON_OZONE_PLATFORM_HINT=x11
 
 modules:
   - name: dropout-big-picture
